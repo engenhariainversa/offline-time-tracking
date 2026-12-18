@@ -1,0 +1,25 @@
+# Overlay for the "prod" environment on jarvis, applied on top of docker-compose.yml:
+#   docker compose --env-file /srv/ott/.env -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
+# - fixed `name`: the project does not depend on the checkout folder name;
+# - fixed `container_name`: what the proxy (nginx / Cloudflare Tunnel ingress) resolves;
+# - external `proxy` network on public services and `ports: !reset []`: nothing published on the host.
+# Public hostnames: ott-api.soupedrogoiano.dev -> ott-prod-api:4050, ott-admin.soupedrogoiano.dev -> ott-prod-admin:4051
+name: ott-prod
+
+services:
+  db:
+    container_name: ott-prod-db
+
+  api:
+    container_name: ott-prod-api
+    networks: [default, proxy]
+    ports: !reset []
+
+  admin:
+    container_name: ott-prod-admin
+    networks: [default, proxy]
+    ports: !reset []
+
+networks:
+  proxy:
+    external: true

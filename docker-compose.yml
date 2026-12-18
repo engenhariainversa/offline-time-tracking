@@ -1,0 +1,93 @@
+# PRODUCTION stack (api + admin + Postgres). Requires the variables listed in .env.example
+# ("Production"): ${VAR:?} makes compose refuse to start without them.
+# On jarvis an overlay removes host ports and joins the proxy network:
+#   docker compose --env-file /srv/ott/.env -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
+# Migrations and seed are one-off steps of the deploy (see README, "Deploy"), never part of boot.
+services:
+  db:
+    image: postgres:16-alpine
+    # Explicit UTC: timestamps are stored as timestamptz and compared with now().
+    command: ['postgres', '-c', 'timezone=UTC']
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    image: ott-api:${GIT_SHA:-latest}
+    ports:
+      - '127.0.0.1:4050:4050'
+    environment:
+      NODE_ENV: production
+      PORT: '4050'
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      ADMIN_TOKEN_TTL: ${ADMIN_TOKEN_TTL:-28800}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      GIT_SHA: ${GIT_SHA:-dev}
+      # Only read by the seed step (first deploy).
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4050/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+    restart: unless-stopped
+
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: admin
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    image: ott-admin:${GIT_SHA:-latest}
+    ports:
+      - '127.0.0.1:4051:4051'
+    environment:
+      NODE_ENV: production
+      PORT: '4051'
+      # Server-side calls go through the compose network, not the public edge.
+      API_URL: http://api:4050
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4051/login').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

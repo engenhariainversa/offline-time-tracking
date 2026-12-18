@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "OTT",
+    "slug": "offline-time-tracking",
+    "scheme": "ott",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0B0F19",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "dev.engenhariainversa.ott",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      },
+      "buildNumber": "1"
+    },
+    "android": {
+      "package": "dev.engenhariainversa.ott",
+      "adaptiveIcon": { "backgroundColor": "#0B0F19" },
+      "permissions": [],
+      "versionCode": 1
+    },
+    "plugins": [
+      "expo-router",
+      "expo-dev-client",
+      "expo-secure-store",
+      ["expo-splash-screen", { "resizeMode": "contain", "backgroundColor": "#0B0F19" }],
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

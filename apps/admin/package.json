@@ -1,0 +1,32 @@
+{
+  "name": "admin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 4051",
+    "build": "next build",
+    "start": "next start --port 4051",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint .",
+    "clean": "rm -rf .next"
+  },
+  "dependencies": {
+    "@repo/api-contract": "workspace:*",
+    "next": "^16.0.10",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "server-only": "^0.0.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/tsconfig": "workspace:*",
+    "@tailwindcss/postcss": "^4.1.13",
+    "@types/node": "^22.18.6",
+    "@types/react": "~19.2.2",
+    "@types/react-dom": "~19.2.1",
+    "eslint": "^9.36.0",
+    "tailwindcss": "^4.1.13",
+    "typescript": "~5.9.3"
+  }
+}
