@@ -75,7 +75,9 @@ echo "== file access of $RUNNER_USER (ACLs)"
 setfacl -m "u:$RUNNER_USER:x" "$STATE_DIR" "$STATE_DIR/backups"
 setfacl -m "u:$RUNNER_USER:r" "$STATE_DIR/.env"
 mkdir -p "$STATE_DIR/backups/pre-deploy"
-setfacl -m "u:$RUNNER_USER:rwx" -m "d:u:$RUNNER_USER:rw" -m "d:u:$ME:rwx" "$STATE_DIR/backups/pre-deploy"
+chmod 770 "$STATE_DIR/backups/pre-deploy"
+# Default ACL without group/other: dumps created by the runner are private (umask does not apply under ACLs).
+setfacl -m "u:$RUNNER_USER:rwx" -m "d:u:$RUNNER_USER:rw" -m "d:u:$ME:rwx" -m d:g::- -m d:o::- "$STATE_DIR/backups/pre-deploy"
 sudo -u "$RUNNER_USER" test -r "$STATE_DIR/.env" && echo ".env readable by $RUNNER_USER"
 sudo -u "$RUNNER_USER" docker info >/dev/null && echo "docker usable by $RUNNER_USER"
 
