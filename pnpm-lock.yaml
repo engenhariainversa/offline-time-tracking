@@ -182,6 +182,9 @@ importers:
       expo-constants:
         specifier: ~57.0.19
         version: 57.0.25(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))
+      expo-crypto:
+        specifier: ~57.0.4
+        version: 57.0.4(expo@57.0.34)
       expo-dev-client:
         specifier: ~57.0.19
         version: 57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))
@@ -200,6 +203,9 @@ importers:
       expo-splash-screen:
         specifier: ~57.0.9
         version: 57.0.12(expo@57.0.34)(typescript@6.0.3)
+      expo-sqlite:
+        specifier: ~57.0.7
+        version: 57.0.7(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       expo-status-bar:
         specifier: ~57.0.1
         version: 57.0.1(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
@@ -4259,6 +4265,9 @@ packages:
     resolution: {integrity: sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==}
     engines: {node: '>= 0.4'}
 
+  await-lock@2.2.2:
+    resolution: {integrity: sha512-aDczADvlvTGajTDjcjpJMqRkOF6Qdz3YbPZm/PyW6tKPkx2hlYBzxMhEywM/tU72HrVZjgl5VCdRuMlA7pZ8Gw==}
+
   axe-core@4.14.1:
     resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
     engines: {node: '>=4'}
@@ -5262,6 +5271,11 @@ packages:
       expo: '*'
       react-native: '*'
 
+  expo-crypto@57.0.4:
+    resolution: {integrity: sha512-LqMMs/N6wvwZyw4deVmcl3AgXgqMwCVQ9WyWf2eaWyrk99TXSKk5da3QspiLOOjnn5Qv9f8C50cDNuoyLThpdw==}
+    peerDependencies:
+      expo: '*'
+
   expo-dev-client@57.0.22:
     resolution: {integrity: sha512-h2D8crZoeD2Re2vMvmDrb1u1DQusfU/kqHYVPxTFxAt0H6J6OpPvR/O+1arXfthtTkQUbRNFkXPFLLrRZ+ds7Q==}
     peerDependencies:
@@ -5396,6 +5410,13 @@ packages:
     resolution: {integrity: sha512-JUjRRR31vBNyTy5PJxxqR65qvXBBbjHWyAwSJsVg1+cWsL8dtqLMV34EX2GWt+7eoLMVtSkj2W0MDERONjkPZQ==}
     peerDependencies:
       expo: '*'
+
+  expo-sqlite@57.0.7:
+    resolution: {integrity: sha512-eDWAiHD01IeYO4FunK5N+O0WmrAMbJIMsFuJ8o9gCg85D8OACMzf8f1TwB2yIQjpbrx4nlZtHF7o/iWft4y9nQ==}
+    peerDependencies:
+      expo: '*'
+      react: 19.2.3
+      react-native: '*'
 
   expo-status-bar@57.0.1:
     resolution: {integrity: sha512-Xwaq1gAoVRWx5dPG5VhT5RSbnI9OilhZnO5qoPBnUaBAa5VzRzfdS8q0/bsPt0jR2DKLtGuP0bQ6efMJ4RIMDg==}
@@ -13430,6 +13451,8 @@ snapshots:
     dependencies:
       possible-typed-array-names: 1.1.0
 
+  await-lock@2.2.2: {}
+
   axe-core@4.14.1: {}
 
   axobject-query@4.1.0: {}
@@ -14906,6 +14929,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  expo-crypto@57.0.4(expo@57.0.34):
+    dependencies:
+      expo: 57.0.34(@babel/core@7.29.20)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.19)(expo-router@57.0.32)(react-dom@19.2.3(react@19.2.3))(react-native-worklets@0.10.1(@babel/core@7.29.20)(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
+
   expo-dev-client@57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3)):
     dependencies:
       expo: 57.0.34(@babel/core@7.29.20)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.19)(expo-router@57.0.32)(react-dom@19.2.3(react@19.2.3))(react-native-worklets@0.10.1(@babel/core@7.29.20)(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
@@ -15069,6 +15096,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
       - typescript
+
+  expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
+    dependencies:
+      await-lock: 2.2.2
+      expo: 57.0.34(@babel/core@7.29.20)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.19)(expo-router@57.0.32)(react-dom@19.2.3(react@19.2.3))(react-native-worklets@0.10.1(@babel/core@7.29.20)(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
+      react: 19.2.3
+      react-native: 0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3)
 
   expo-status-bar@57.0.1(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.20)(@react-native/jest-preset@0.86.3(@babel/core@7.29.20)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.20))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
     dependencies:
