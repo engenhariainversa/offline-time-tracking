@@ -10,6 +10,7 @@ import { EmployeesModule } from './employees/employees.module';
 import { HealthController } from './health/health.controller';
 import { SetupModule } from './setup/setup.module';
 import { SupportPointsModule } from './support-points/support-points.module';
+import { SyncModule } from './sync/sync.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { SupportPointsModule } from './support-points/support-points.module';
     EmployeesModule,
     DevicesModule,
     SetupModule,
+    SyncModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],

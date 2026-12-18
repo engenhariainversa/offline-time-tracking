@@ -16,7 +16,7 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
       },
-      "buildNumber": "1"
+      "buildNumber": "2"
     },
     "android": {
       "package": "dev.engenhariainversa.ott",

@@ -157,7 +157,9 @@ describe('devices', () => {
       (await http.get('/device/employees').set('Authorization', `Bearer ${assigned.deviceToken}`).expect(200)).body,
     );
     expect(download.supportPoint.id).toBe(river.id);
-    expect(download.employees.map((e) => e.registration)).toEqual(['2001', '2002', '2003']);
+    // D3: the phone downloads every active employee of the company (punch at any point), each with its code.
+    expect(download.employees).toHaveLength(11);
+    expect(download.employees.find((e) => e.registration === '2001')!.code).toBe(2001);
 
     const devices = deviceListResponse.parse((await http.get('/devices').set('Authorization', `Bearer ${token}`)).body);
     expect(devices.devices.find((d) => d.id === assigned.device.id)?.lastSeenAt).not.toBeNull();

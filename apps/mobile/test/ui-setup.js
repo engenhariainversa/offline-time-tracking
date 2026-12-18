@@ -19,3 +19,20 @@ jest.mock('expo-secure-store', () => require('./fakes/secure-store'));
 jest.mock('expo-device', () => ({ osName: 'iOS', modelName: 'Test', osVersion: '18.0' }));
 jest.mock('expo-application', () => ({ nativeApplicationVersion: '0.1.0', nativeBuildVersion: '1' }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { scheme: 'ott' } } }));
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+// SQLite is native: screens get a migrated in-memory node:sqlite database behind the same port.
+jest.mock('@/services/database', () => {
+  const { openNodeDatabase } = require('./node-sqlite-database');
+  const { migrate } = require('../src/services/database/migrate');
+  let opening = null;
+  return {
+    getDatabase: () => {
+      opening ??= (async () => {
+        const db = openNodeDatabase();
+        await migrate(db);
+        return db;
+      })();
+      return opening;
+    },
+  };
+});

@@ -7,8 +7,10 @@ import {
   deviceEmployeesResponse,
   loginResponse,
   supportPointListResponse,
+  syncBatchResponse,
   type AssignDeviceBody,
   type LoginBody,
+  type SyncBatchBody,
 } from '@repo/api-contract';
 import type { z } from 'zod';
 import { ApiError } from './errors';
@@ -70,6 +72,9 @@ export function createApiClient(o: ApiClientOptions) {
       call('POST', '/devices', assignDeviceResponse, { token: adminToken, body }),
     deviceEmployees: (deviceToken: string) =>
       call('GET', '/device/employees', deviceEmployeesResponse, { token: deviceToken }),
+    /** Idempotent: resending the same batch id returns the stored result (`replayed: true`). */
+    syncBatch: (deviceToken: string, body: SyncBatchBody) =>
+      call('POST', '/device/sync-batches', syncBatchResponse, { token: deviceToken, body }),
   };
 }
 

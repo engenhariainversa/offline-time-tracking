@@ -3,8 +3,8 @@ import { filterEmployees } from './filter-employees';
 
 const base = { supportPointId: 'sp', role: null, active: true };
 const list: Employee[] = [
-  { ...base, id: '1', name: 'João Pereira', registration: '3003' },
-  { ...base, id: '2', name: 'Ana Souza', registration: '1001' },
+  { ...base, id: '1', name: 'João Pereira', code: 3003, registration: '3003' },
+  { ...base, id: '2', name: 'Ana Souza', code: 1001, registration: '1001' },
 ];
 
 test('empty query returns everyone', () => {

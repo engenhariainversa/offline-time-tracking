@@ -9,7 +9,7 @@ export function SupportPointsTable({ supportPoints }: { supportPoints: SupportPo
   if (supportPoints.length === 0) {
     return (
       <EmptyState icon={MapPin} title="No support points yet">
-        Support points belong to the company; once one exists it shows up here.
+        Create the first one with “New support point”.
       </EmptyState>
     );
   }
@@ -19,6 +19,7 @@ export function SupportPointsTable({ supportPoints }: { supportPoints: SupportPo
         <TableRow>
           <TableHead>Name</TableHead>
           <TableHead>Address</TableHead>
+          <TableHead>Time zone</TableHead>
           <TableHead className="text-right">Employees</TableHead>
           <TableHead className="text-right">Status</TableHead>
         </TableRow>
@@ -32,6 +33,7 @@ export function SupportPointsTable({ supportPoints }: { supportPoints: SupportPo
               </Link>
             </TableCell>
             <TableCell className="text-muted-foreground">{sp.address ?? '—'}</TableCell>
+            <TableCell className="text-muted-foreground">{sp.timeZone}</TableCell>
             <TableCell className="text-right tabular-nums">{sp.employeeCount}</TableCell>
             <TableCell className="text-right">
               <StatusBadge active={sp.active} />

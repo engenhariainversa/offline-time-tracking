@@ -27,6 +27,14 @@ export const ERROR_CODES = {
   WEAK_PASSWORD: 'WEAK_PASSWORD',
   /** Too many attempts; try again later (429). */
   RATE_LIMITED: 'RATE_LIMITED',
+  /** POST /support-points, PATCH: another point of the company has this name (409). */
+  SUPPORT_POINT_NAME_TAKEN: 'SUPPORT_POINT_NAME_TAKEN',
+  /** POST/PATCH /employees: another active employee of the company has this code (409). */
+  EMPLOYEE_CODE_TAKEN: 'EMPLOYEE_CODE_TAKEN',
+  /** POST/PATCH /employees: another employee of the company has this registration (409). */
+  EMPLOYEE_REGISTRATION_TAKEN: 'EMPLOYEE_REGISTRATION_TAKEN',
+  /** POST /device/sync-batches: the batch id belongs to another company (409). */
+  BATCH_ID_CONFLICT: 'BATCH_ID_CONFLICT',
   INTERNAL: 'INTERNAL',
 } as const;
 
@@ -41,20 +49,46 @@ export type Company = z.infer<typeof company>;
 export const admin = z.object({ id, name: z.string(), email: z.string().email(), companyId: id });
 export type Admin = z.infer<typeof admin>;
 
+export const TIME_ZONE_DEFAULT = 'America/Sao_Paulo';
+/** IANA time zone name, checked against the runtime's Intl database. */
+export const timeZone = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine(
+    (tz) => {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Unknown time zone.' },
+  );
+
 export const supportPoint = z.object({
   id,
   companyId: id,
   name: z.string(),
   address: z.string().nullable(),
+  /** Zone the admin uses to show this point's entries (responses are not re-validated against Intl). */
+  timeZone: z.string(),
   active: z.boolean(),
   employeeCount: z.number().int().nonnegative(),
 });
 export type SupportPoint = z.infer<typeof supportPoint>;
 
+export const EMPLOYEE_CODE_MAX = 9999;
+/** The number an employee types on the phone. Integer: 0042 and 42 are the same code. */
+export const employeeCode = z.number().int().min(0).max(EMPLOYEE_CODE_MAX);
+
 export const employee = z.object({
   id,
+  /** Home support point (D3: the employee can punch at any point of the company). */
   supportPointId: id,
   name: z.string(),
+  code: employeeCode,
   /** Company-issued registration number shown on the badge. */
   registration: z.string(),
   role: z.string().nullable(),
@@ -62,12 +96,22 @@ export const employee = z.object({
 });
 export type Employee = z.infer<typeof employee>;
 
+export const deviceStatus = z.enum(['pending', 'active', 'revoked']);
+export type DeviceStatus = z.infer<typeof deviceStatus>;
+
 export const device = z.object({
   id,
   name: z.string(),
   supportPointId: id,
+  status: deviceStatus,
   assignedAt: isoDate,
+  pairedAt: isoDate.nullable(),
   lastSeenAt: isoDate.nullable(),
+  lastSyncAt: isoDate.nullable(),
+  revokedAt: isoDate.nullable(),
+  appVersion: z.string().nullable(),
+  /** queue_size of the device's last batch (entries waiting on the phone); null before the first sync. */
+  lastQueueSize: z.number().int().nonnegative().nullable(),
 });
 export type Device = z.infer<typeof device>;
 
@@ -148,11 +192,62 @@ export const companyResponse = company;
 export const supportPointListResponse = z.object({ supportPoints: z.array(supportPoint) });
 export type SupportPointListResponse = z.infer<typeof supportPointListResponse>;
 
-/** GET /employees?supportPointId=<uuid> (the filter is optional) */
-export const employeeListQuery = z.object({ supportPointId: id.optional() });
+/** POST /support-points */
+export const createSupportPointBody = z.object({
+  name: z.string().trim().min(1).max(120),
+  address: z.string().trim().max(300).nullable().optional(),
+  timeZone: timeZone.default(TIME_ZONE_DEFAULT),
+});
+export type CreateSupportPointBody = z.infer<typeof createSupportPointBody>;
+
+/** PATCH /support-points/:id (every field optional) */
+export const updateSupportPointBody = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  address: z.string().trim().max(300).nullable().optional(),
+  timeZone: timeZone.optional(),
+  active: z.boolean().optional(),
+});
+export type UpdateSupportPointBody = z.infer<typeof updateSupportPointBody>;
+
+/** GET /employees?supportPointId=&active=true|false&q= (all optional) */
+export const employeeListQuery = z.object({
+  supportPointId: id.optional(),
+  active: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  q: z.string().trim().max(100).optional(),
+});
 export type EmployeeListQuery = z.infer<typeof employeeListQuery>;
+
 export const employeeListResponse = z.object({ employees: z.array(employee) });
 export type EmployeeListResponse = z.infer<typeof employeeListResponse>;
+
+/** Response of POST /support-points and PATCH /support-points/:id. */
+export const supportPointResponse = z.object({ supportPoint });
+export type SupportPointResponse = z.infer<typeof supportPointResponse>;
+
+/** Response of POST /employees and PATCH /employees/:id. */
+export const employeeResponse = z.object({ employee });
+export type EmployeeResponse = z.infer<typeof employeeResponse>;
+
+/** POST /employees */
+export const createEmployeeBody = z.object({
+  name: z.string().trim().min(1).max(120),
+  code: employeeCode,
+  registration: z.string().trim().min(1).max(40),
+  role: z.string().trim().max(80).nullable().optional(),
+  supportPointId: id,
+});
+export type CreateEmployeeBody = z.infer<typeof createEmployeeBody>;
+
+/** PATCH /employees/:id */
+export const updateEmployeeBody = createEmployeeBody.partial().extend({ active: z.boolean().optional() });
+export type UpdateEmployeeBody = z.infer<typeof updateEmployeeBody>;
+
+/** GET /employees/next-code: lowest code free among active employees; null when all are taken. */
+export const nextEmployeeCodeResponse = z.object({ code: employeeCode.nullable() });
+export type NextEmployeeCodeResponse = z.infer<typeof nextEmployeeCodeResponse>;
 
 // ── Devices ─────────────────────────────────────────────────────────────────
 
@@ -180,7 +275,7 @@ export type AssignDeviceResponse = z.infer<typeof assignDeviceResponse>;
 export const deviceListResponse = z.object({ devices: z.array(device) });
 export type DeviceListResponse = z.infer<typeof deviceListResponse>;
 
-/** GET /device/employees (device token): the employees of the device's support point. */
+/** GET /device/employees (device token): every active employee of the company (D3) and the device's current support point. */
 export const deviceEmployeesResponse = z.object({
   supportPoint,
   employees: z.array(employee),
@@ -188,6 +283,129 @@ export const deviceEmployeesResponse = z.object({
   generatedAt: isoDate,
 });
 export type DeviceEmployeesResponse = z.infer<typeof deviceEmployeesResponse>;
+
+/** POST /devices/:id/revoke (admin): the device token stops working at once. Returns the updated device. */
+export const deviceResponse = z.object({ device });
+export type DeviceResponse = z.infer<typeof deviceResponse>;
+
+// ── Sync ────────────────────────────────────────────────────────────────────
+
+export const SYNC_BATCH_MAX_ENTRIES = 200;
+
+/** One entry as the phone uploads it. `id` is made by the phone (UUID v4): the idempotency key. */
+export const timeEntryUpload = z.object({
+  id,
+  employeeId: id,
+  employeeCode,
+  supportPointId: id,
+  /** Device id the phone had when punching; can differ from the uploading device after a re-pairing. */
+  recordedDeviceId: id,
+  recordedAt: isoDate,
+  tzOffsetMinutes: z.number().int().min(-840).max(840),
+  /** Local monotonic counter (SQLite AUTOINCREMENT). */
+  sequence: z.number().int().nonnegative(),
+});
+export type TimeEntryUpload = z.infer<typeof timeEntryUpload>;
+
+/** POST /device/sync-batches. Resending the same `id` returns the stored result. */
+export const syncBatchBody = z
+  .object({
+    id,
+    sentAt: isoDate,
+    queueSize: z.number().int().nonnegative(),
+    entries: z.array(timeEntryUpload).min(1).max(SYNC_BATCH_MAX_ENTRIES),
+  })
+  .refine((b) => new Set(b.entries.map((e) => e.id)).size === b.entries.length, {
+    message: 'Entry ids must be unique within a batch.',
+    path: ['entries'],
+  });
+export type SyncBatchBody = z.infer<typeof syncBatchBody>;
+
+export const SYNC_ITEM_REASONS = ['EMPLOYEE_NOT_FOUND', 'SUPPORT_POINT_NOT_FOUND', 'ID_CONFLICT'] as const;
+export const syncItemStatus = z.enum(['accepted', 'duplicate', 'rejected']);
+export type SyncItemStatus = z.infer<typeof syncItemStatus>;
+
+export const syncEntryResult = z.object({ id, status: syncItemStatus, reason: z.string().nullable() });
+export type SyncEntryResult = z.infer<typeof syncEntryResult>;
+
+const syncCounts = z.object({
+  accepted: z.number().int().nonnegative(),
+  duplicate: z.number().int().nonnegative(),
+  rejected: z.number().int().nonnegative(),
+});
+
+export const syncBatchResponse = z.object({
+  batchId: id,
+  /** Server time the batch was first received (also the phone's clock reference). */
+  receivedAt: isoDate,
+  clockSkewMs: z.number().int(),
+  /** True when this id had already been received: nothing new was written. */
+  replayed: z.boolean(),
+  results: z.array(syncEntryResult),
+  counts: syncCounts,
+});
+export type SyncBatchResponse = z.infer<typeof syncBatchResponse>;
+
+export const TIME_ENTRY_FLAGS = [
+  'clock_skew',
+  'future',
+  'clock_rewind',
+  'before_registration',
+  'code_changed',
+] as const;
+export const timeEntryFlag = z.enum(TIME_ENTRY_FLAGS);
+export type TimeEntryFlag = z.infer<typeof timeEntryFlag>;
+
+export const syncBatch = z.object({
+  id,
+  deviceId: id,
+  supportPointId: id,
+  deviceSentAt: isoDate,
+  receivedAt: isoDate,
+  clockSkewMs: z.number().int(),
+  entryCount: z.number().int().nonnegative(),
+  acceptedCount: z.number().int().nonnegative(),
+  duplicateCount: z.number().int().nonnegative(),
+  rejectedCount: z.number().int().nonnegative(),
+  queueSize: z.number().int().nonnegative(),
+  appVersion: z.string().nullable(),
+});
+export type SyncBatch = z.infer<typeof syncBatch>;
+
+/** GET /devices/:id/sync-batches?before=<iso>&limit=<1..100> */
+export const syncBatchListQuery = z.object({
+  before: isoDate.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type SyncBatchListQuery = z.infer<typeof syncBatchListQuery>;
+export const syncBatchListResponse = z.object({ batches: z.array(syncBatch), nextBefore: isoDate.nullable() });
+export type SyncBatchListResponse = z.infer<typeof syncBatchListResponse>;
+
+export const syncBatchItem = z.object({
+  entryId: id,
+  position: z.number().int().nonnegative(),
+  status: syncItemStatus,
+  reason: z.string().nullable(),
+  employeeId: id.nullable(),
+  employeeCode,
+  employeeName: z.string().nullable(),
+  supportPointId: id,
+  recordedDeviceId: id,
+  recordedAt: isoDate,
+  tzOffsetMinutes: z.number().int(),
+  /** Flags of the stored entry (empty for rejected items). */
+  flags: z.array(timeEntryFlag),
+});
+export type SyncBatchItem = z.infer<typeof syncBatchItem>;
+
+/** GET /sync-batches/:id */
+export const syncBatchDetailResponse = z.object({
+  batch: syncBatch,
+  device,
+  supportPoint,
+  items: z.array(syncBatchItem),
+});
+export type SyncBatchDetailResponse = z.infer<typeof syncBatchDetailResponse>;
 
 // ── Health ──────────────────────────────────────────────────────────────────
 

@@ -1,4 +1,4 @@
-import { LayoutDashboard, MapPin } from 'lucide-react';
+import { LayoutDashboard, MapPin, Smartphone, Users } from 'lucide-react';
 import type { NavGroup } from '@repo/ui/shell/nav';
 
 /**
@@ -11,6 +11,8 @@ export const nav: NavGroup[] = [
     items: [
       { href: '/', label: 'Overview', icon: LayoutDashboard },
       { href: '/support-points', label: 'Support points', icon: MapPin },
+      { href: '/employees', label: 'Employees', icon: Users },
+      { href: '/devices', label: 'Devices', icon: Smartphone },
     ],
   },
 ];

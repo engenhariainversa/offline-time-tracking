@@ -1,7 +1,15 @@
 // In-memory server answering the SAME contract (URLs, status codes, bodies) as the real API. Nobody
 // outside this file can tell the difference: the same client runs on top. Used in the simulator
 // without a backend and in every store/screen test. Credentials: admin@ott.local / admin123.
-import type { AssignDeviceResponse, DeviceEmployeesResponse, Employee, SupportPoint } from '@repo/api-contract';
+import type {
+  AssignDeviceResponse,
+  DeviceEmployeesResponse,
+  Employee,
+  SupportPoint,
+  SyncBatchBody,
+  SyncBatchResponse,
+  SyncEntryResult,
+} from '@repo/api-contract';
 import type { Transport, TransportRequest, TransportResponse } from './transport';
 
 const json = (status: number, body: unknown): TransportResponse => ({
@@ -24,6 +32,7 @@ const POINTS: Omit<SupportPoint, 'employeeCount'>[] = [
     companyId: COMPANY_ID,
     name: 'North Base',
     address: 'Highway BR-153, km 12',
+    timeZone: 'America/Sao_Paulo',
     active: true,
   },
   {
@@ -31,6 +40,7 @@ const POINTS: Omit<SupportPoint, 'employeeCount'>[] = [
     companyId: COMPANY_ID,
     name: 'River Outpost',
     address: 'Riverside Road, 400',
+    timeZone: 'America/Sao_Paulo',
     active: true,
   },
 ];
@@ -40,6 +50,7 @@ const EMPLOYEES: Employee[] = [
     id: 'c3a1b2d4-0000-4000-8000-000000000001',
     supportPointId: POINTS[0]!.id,
     name: 'Ana Souza',
+    code: 1001,
     registration: '1001',
     role: 'Supervisor',
     active: true,
@@ -48,6 +59,7 @@ const EMPLOYEES: Employee[] = [
     id: 'c3a1b2d4-0000-4000-8000-000000000002',
     supportPointId: POINTS[0]!.id,
     name: 'Bruno Lima',
+    code: 1002,
     registration: '1002',
     role: 'Operator',
     active: true,
@@ -56,6 +68,7 @@ const EMPLOYEES: Employee[] = [
     id: 'c3a1b2d4-0000-4000-8000-000000000003',
     supportPointId: POINTS[1]!.id,
     name: 'Eduarda Alves',
+    code: 2001,
     registration: '2001',
     role: 'Supervisor',
     active: true,
@@ -67,6 +80,10 @@ export interface MockControls {
   offline: boolean;
   /** Invalidates every device token issued so far (as a reassignment from another phone would). */
   revokeDevices(): void;
+  /** The server stores the next batch, then the response is lost (network error). */
+  dropNextResponse: boolean;
+  /** What the server stored so far. */
+  stored(): { batches: string[]; entries: string[] };
 }
 
 export function createMockTransport(): Transport & { controls: MockControls } {
@@ -79,6 +96,15 @@ export function createMockTransport(): Transport & { controls: MockControls } {
     const p = POINTS.find((sp) => sp.id === id);
     return p && { ...p, employeeCount: EMPLOYEES.filter((e) => e.supportPointId === id).length };
   };
+  const batches = new Map<string, SyncBatchResponse>();
+  const entries = new Map<string, string>();
+  const deviceOf = (req: TransportRequest) => {
+    const [, id, version] = (req.headers.Authorization ?? '').replace('Bearer ', '').split(':');
+    const device = id ? devices.get(id) : undefined;
+    return device && Number(version) === deviceVersion ? device : undefined;
+  };
+  const revoked = () =>
+    json(401, { code: 'DEVICE_REVOKED', error: 'This device is no longer assigned. Ask an admin to set it up again.' });
   const isAdmin = (req: TransportRequest) => req.headers.Authorization === `Bearer ${ADMIN_TOKEN}`;
   const unauthorized = () => json(401, { code: 'UNAUTHORIZED', error: 'Authentication required.' });
 
@@ -104,26 +130,58 @@ export function createMockTransport(): Transport & { controls: MockControls } {
       const assignedAt = new Date().toISOString();
       devices.set(id, { supportPointId: sp.id, name: body.name, assignedAt, version: deviceVersion });
       const res: AssignDeviceResponse = {
-        device: { id, name: body.name, supportPointId: sp.id, assignedAt, lastSeenAt: null },
+        device: {
+          id,
+          name: body.name,
+          supportPointId: sp.id,
+          status: 'active',
+          assignedAt,
+          pairedAt: assignedAt,
+          lastSeenAt: null,
+          lastSyncAt: null,
+          revokedAt: null,
+          appVersion: null,
+          lastQueueSize: null,
+        },
         supportPoint: sp,
         deviceToken: `mock-device:${id}:${deviceVersion}`,
       };
       return json(200, res);
     },
     'GET /device/employees': (req) => {
-      const [, id, version] = (req.headers.Authorization ?? '').replace('Bearer ', '').split(':');
-      const device = id ? devices.get(id) : undefined;
-      if (!device || Number(version) !== deviceVersion) {
-        return json(401, {
-          code: 'DEVICE_REVOKED',
-          error: 'This device is no longer assigned. Ask an admin to set it up again.',
-        });
-      }
+      const device = deviceOf(req);
+      if (!device) return revoked();
+      // D3: every active employee of the company can punch at any support point.
       const res: DeviceEmployeesResponse = {
         supportPoint: point(device.supportPointId)!,
-        employees: EMPLOYEES.filter((e) => e.supportPointId === device.supportPointId),
+        employees: EMPLOYEES.filter((e) => e.active),
         generatedAt: new Date().toISOString(),
       };
+      return json(200, res);
+    },
+    'POST /device/sync-batches': (req) => {
+      if (!deviceOf(req)) return revoked();
+      const body = JSON.parse(req.body ?? '{}') as SyncBatchBody;
+      const known = batches.get(body.id);
+      if (known) return json(200, { ...known, replayed: true });
+      const results: SyncEntryResult[] = body.entries.map((e) => {
+        if (entries.has(e.id)) return { id: e.id, status: 'duplicate', reason: null };
+        if (!EMPLOYEES.some((x) => x.id === e.employeeId)) {
+          return { id: e.id, status: 'rejected', reason: 'EMPLOYEE_NOT_FOUND' };
+        }
+        entries.set(e.id, e.employeeId);
+        return { id: e.id, status: 'accepted', reason: null };
+      });
+      const count = (s: SyncEntryResult['status']) => results.filter((r) => r.status === s).length;
+      const res: SyncBatchResponse = {
+        batchId: body.id,
+        receivedAt: new Date().toISOString(),
+        clockSkewMs: 0,
+        replayed: false,
+        results,
+        counts: { accepted: count('accepted'), duplicate: count('duplicate'), rejected: count('rejected') },
+      };
+      batches.set(body.id, res);
       return json(200, res);
     },
   };
@@ -133,6 +191,8 @@ export function createMockTransport(): Transport & { controls: MockControls } {
     revokeDevices() {
       deviceVersion++;
     },
+    dropNextResponse: false,
+    stored: () => ({ batches: [...batches.keys()], entries: [...entries.keys()] }),
   };
 
   return {
@@ -141,7 +201,12 @@ export function createMockTransport(): Transport & { controls: MockControls } {
       if (controls.offline) throw new TypeError('Network request failed');
       const path = new URL(req.url).pathname;
       const handler = routes[`${req.method} ${path}`];
-      return handler ? handler(req) : json(404, { code: 'NOT_FOUND', error: 'Route not found.' });
+      const res = handler ? handler(req) : json(404, { code: 'NOT_FOUND', error: 'Route not found.' });
+      if (controls.dropNextResponse) {
+        controls.dropNextResponse = false;
+        throw new TypeError('Network request failed');
+      }
+      return res;
     },
   };
 }

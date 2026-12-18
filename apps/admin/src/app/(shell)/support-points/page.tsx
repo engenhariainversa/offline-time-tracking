@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { Button } from '@repo/ui/components/button';
 import { PageBar } from '@repo/ui/shell';
 import { pageMetadata, type PageHeader } from '@repo/ui/shell/page-header';
 import { Section } from '@/components/section';
@@ -16,7 +18,11 @@ export default async function SupportPointsPage() {
   const { supportPoints } = await api.supportPoints();
   return (
     <>
-      <PageBar {...header} />
+      <PageBar {...header}>
+        <Button asChild size="sm">
+          <Link href="/support-points/new">New support point</Link>
+        </Button>
+      </PageBar>
       <Section title={`All support points (${supportPoints.length})`}>
         <SupportPointsTable supportPoints={supportPoints} />
       </Section>
