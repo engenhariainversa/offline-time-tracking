@@ -47,8 +47,13 @@ jobs:
           has_key() { grep -q "^$1=." "$dir/release.env"; }
           key_path=$(sed -n "s/^ASC_KEY_PATH=['\"]\{0,1\}\([^'\"]*\).*/\1/p" "$dir/release.env" 2> /dev/null)
           echo "OTA:"
-          report "OTA token (Keychain offline-time-tracking-ota-token, readable here)" \
-            security find-generic-password -s offline-time-tracking-ota-token -w
+          # The runner's LaunchAgent has SessionCreate (set by svc.sh): its security session does not have the login
+          # Keychain unlocked, so the Keychain item is usually NOT readable here. ota-publish.mjs falls back to the
+          # file. README.md, "Store builds".
+          ota_token() {
+            security find-generic-password -s offline-time-tracking-ota-token -w || test -s "$dir/ota-token"
+          }
+          report "OTA token (Keychain offline-time-tracking-ota-token or $dir/ota-token)" ota_token
           echo "iOS:"
           for key in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH; do report "release.env $key" has_key "$key"; done
           report "App Store Connect key file" test -r "${key_path:-/nonexistent}"

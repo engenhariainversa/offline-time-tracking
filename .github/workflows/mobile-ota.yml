@@ -92,6 +92,7 @@ jobs:
             if [ "$DRY_RUN" = true ]; then echo "Dry run: nothing was published."
             elif [ "$PUBLISHED" = true ]; then echo "Published \`${GITHUB_SHA:0:7}\`."
             else echo "Not published."; fi
-            [ -n "$CHANGES" ] && echo "- changes: $CHANGES"
-            [ -n "$RUNTIME" ] && echo "- fingerprint: $RUNTIME"
+            # `if`, not `[ -n ... ] && echo`: an empty last test would end the step with exit 1 under bash -e.
+            if [ -n "$CHANGES" ]; then echo "- changes: $CHANGES"; fi
+            if [ -n "$RUNTIME" ]; then echo "- fingerprint: $RUNTIME"; fi
           } >> "$GITHUB_STEP_SUMMARY"

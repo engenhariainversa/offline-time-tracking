@@ -141,14 +141,14 @@ pnpm --filter mobile distribute play build/<file>.aab      # Google Play, draft 
 Credentials, all on hulk under `~/.config/offline-time-tracking/` (chmod 600, `RELEASE_CREDENTIALS_DIR` overrides)
 or in its login Keychain; none in the repo or in GitHub secrets:
 
-| What                      | Where                                                                         | Status      |
-| ------------------------- | ----------------------------------------------------------------------------- | ----------- |
-| App Store Connect API key | `release.env`: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH` | set         |
-| OTA publishing token      | Keychain `offline-time-tracking-ota-token`                                    | set         |
-| Firebase config files     | `google-services.json`, `GoogleService-Info.plist`                            | set         |
-| Android upload keystore   | `android/upload.jks` + Keychain `offline-time-tracking-android-keystore`      | **missing** |
-| App Distribution          | `firebase-service-account.json` + `FIREBASE_TESTER_GROUPS` in `release.env`   | **missing** |
-| Google Play               | `play-service-account.json`                                                   | **missing** |
+| What                      | Where                                                                                                | Status      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | ----------- |
+| App Store Connect API key | `release.env`: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`                        | set         |
+| OTA publishing token      | `ota-token` (the runner cannot read the Keychain item: its LaunchAgent has its own security session) | **missing** |
+| Firebase config files     | `google-services.json`, `GoogleService-Info.plist`                                                   | set         |
+| Android upload keystore   | `android/upload.jks` + Keychain `offline-time-tracking-android-keystore`                             | **missing** |
+| App Distribution          | `firebase-service-account.json` + `FIREBASE_TESTER_GROUPS` in `release.env`                          | **missing** |
+| Google Play               | `play-service-account.json`                                                                          | **missing** |
 
 ## Continuous delivery
 
