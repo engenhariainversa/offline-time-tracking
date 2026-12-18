@@ -8,7 +8,7 @@
     "ios": "DISABLE_CODE_SIGNING=1 expo run:ios",
     "android": "DISABLE_CODE_SIGNING=1 expo run:android",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "jest",
+    "test": "jest && node --test scripts/*.test.mjs",
     "lint": "eslint .",
     "doctor": "expo-doctor",
     "deps:check": "expo install --check",
