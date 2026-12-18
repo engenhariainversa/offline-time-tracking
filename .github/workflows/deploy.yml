@@ -1,0 +1,165 @@
+name: deploy
+
+# Production deploy of the API and the admin on jarvis, on every push to main (merged PR) or by hand.
+#
+#   check .env -> build ott-{api,admin}:<sha> -> db up -> pg_dump -> migrate -> seed -> up --wait
+#   -> vhost drift -> health (container, local proxy, public URLs, /health version == sha)
+#   -> on failure after `up`: roll back to the images that were running -> logs -> prune old sha tags
+#
+# SECURITY (public repo): this is the ONLY workflow that uses the self-hosted runner. It never runs for
+# pull_request / pull_request_target / forks: the triggers below, the job `if:`, the `production` environment
+# (deployment branch: main only) and, on the server, the runner's job-started hook (deploy/runner/job-started.sh)
+# that refuses any job that is not push/workflow_dispatch on main. No secrets in GitHub: the .env stays on the
+# server (STATE_DIR), outside the runner's checkout.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_healthcheck_failure:
+        description: Fail the health check on purpose (tests the rollback)
+        type: boolean
+        default: false
+
+# One deploy at a time, never cancelled halfway (a cut deploy leaves the stack half updated).
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'engenhariainversa/offline-time-tracking' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: [self-hosted, ott, jarvis, prod]
+    environment:
+      name: production
+      url: https://ott-admin.soupedrogoiano.dev
+    timeout-minutes: 45
+    # Job level: every `docker compose` call (build, run, ps, logs) needs the same variables.
+    env:
+      STATE_DIR: /mnt/hd2tb/ott-prod
+      ENV_FILE: /mnt/hd2tb/ott-prod/.env
+      COMPOSE: docker compose --env-file /mnt/hd2tb/ott-prod/.env -f docker-compose.yml -f docker-compose.prod.yml
+      SERVICES: api admin
+      API_URL: https://ott-api.soupedrogoiano.dev
+      ADMIN_URL: https://ott-admin.soupedrogoiano.dev
+      VHOST: deploy/nginx/ott.conf
+      PROXY_CONF_DIR: /mnt/hd2tb/proxy/nginx/conf.d
+      KEEP_IMAGES: '5'
+      FORCE_HEALTHCHECK_FAILURE: ${{ inputs.force_healthcheck_failure || false }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version
+        run: |
+          sha=${GITHUB_SHA::7}
+          echo "GIT_SHA=$sha" >> "$GITHUB_ENV"
+          echo "Deploying \`$sha\` ($GITHUB_EVENT_NAME by $GITHUB_ACTOR)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # `bash script.sh`: does not depend on the executable bit in git.
+      - name: Check the server .env
+        run: bash deploy/check-env.sh "$ENV_FILE"
+
+      # If the build fails nothing changed: the running version stays up.
+      - name: Build images (tagged with the commit sha)
+        run: $COMPOSE build $SERVICES
+
+      # Images of the containers running now: the rollback target. Read from the containers, not from tags.
+      - name: Record the running version
+        run: |
+          : > "$RUNNER_TEMP/previous"
+          for s in $SERVICES; do
+            cid=$($COMPOSE ps -q "$s")
+            [ -n "$cid" ] || { echo "$s is not running: no rollback target (first deploy?)"; continue; }
+            image=$(docker inspect -f '{{.Config.Image}}' "$cid")
+            echo "$s ${image##*:}" >> "$RUNNER_TEMP/previous"
+            echo "$s is running $image"
+          done
+
+      - name: Start the database
+        run: $COMPOSE up -d --wait --wait-timeout 120 db
+
+      # pg_dump from inside the db container (its own credentials; nothing reaches the log).
+      - name: Back up the database
+        env:
+          OTT_BACKUP_DIR: /mnt/hd2tb/ott-prod/backups/pre-deploy
+          OTT_BACKUP_KEEP_MIN: '10'
+          OTT_BACKUP_RETENTION_DAYS: '30'
+          OTT_BACKUP_LABEL: ${{ env.GIT_SHA }}
+        run: bash deploy/backup/ott-db-backup.sh
+
+      # One-off containers with the NEW image, before anything is recreated: if they fail, the old app stays up.
+      - name: Migrations
+        run: $COMPOSE run --rm --no-deps api node dist/db/migrate.js
+
+      - name: Production seed
+        run: $COMPOSE run --rm --no-deps api node dist/db/seed.js
+
+      # --wait waits for every service's healthcheck (all of them have one in docker-compose.yml).
+      - name: Start the new version
+        id: up
+        run: $COMPOSE up -d --remove-orphans --wait --wait-timeout 300
+
+      # The runner may not write to the shared proxy: a changed vhost is installed by the operator.
+      - name: Vhost drift
+        run: |
+          if cmp -s "$VHOST" "$PROXY_CONF_DIR/$(basename "$VHOST")"; then echo "vhost up to date"; else
+            echo "::warning::$VHOST differs from the installed vhost; install it: PROXY_DIR=/mnt/hd2tb/proxy bash deploy/install-vhost.sh $VHOST"
+          fi
+
+      - name: Health check
+        id: health
+        run: |
+          # Through the local nginx (Host header, no edge) and through Cloudflare (public URLs).
+          check() { # name, expected substring, curl args...
+            local name=$1 want=$2 body; shift 2
+            for _ in $(seq 1 30); do
+              body=$(curl -fsS --max-time 10 "$@" 2>/dev/null) && case "$body" in *"$want"*) echo "ok: $name"; return 0 ;; esac
+              sleep 2
+            done
+            echo "::error::$name did not answer as expected (wanted '$want')"; return 1
+          }
+          ver="\"version\":\"$GIT_SHA\""
+          check "api via local proxy" "$ver" -H "Host: ${API_URL#https://}" http://127.0.0.1/health
+          check "api public /health" "$ver" "$API_URL/health"
+          check "admin via local proxy" "<html" -H "Host: ${ADMIN_URL#https://}" -H 'X-Forwarded-Proto: https' http://127.0.0.1/login
+          check "admin public /login" "<html" "$ADMIN_URL/login"
+          if [ "$FORCE_HEALTHCHECK_FAILURE" = true ]; then
+            echo "::warning::force_healthcheck_failure: failing on purpose to test the rollback"; exit 1
+          fi
+
+      # Only when the new version was started and did not answer. Build/migration/seed failures never get here:
+      # the old version never left. Migrations are not rolled back (they are additive: CLAUDE.md).
+      - name: Roll back to the previous version
+        if: failure() && (steps.up.outcome == 'failure' || steps.health.outcome == 'failure')
+        run: |
+          [ -s "$RUNNER_TEMP/previous" ] || { echo "::error::no previous version recorded; nothing to roll back to"; exit 1; }
+          while read -r s sha; do
+            echo "rolling $s back to $sha"
+            GIT_SHA=$sha $COMPOSE up -d --no-build --no-deps --wait --wait-timeout 300 "$s"
+          done < "$RUNNER_TEMP/previous"
+          prev=$(awk '$1=="api"{print $2}' "$RUNNER_TEMP/previous")
+          [ -z "$prev" ] || curl -fsS --max-time 10 "$API_URL/health" | grep -q "\"version\":\"$prev\"" ||
+            echo "::error::rollback done but the public /health does not report $prev"
+          echo "::error::the new version ($GIT_SHA) did not pass; rolled back to: $(tr '\n' ' ' < "$RUNNER_TEMP/previous")"
+          echo "Rolled back: $(tr '\n' ' ' < "$RUNNER_TEMP/previous")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Logs
+        if: failure()
+        run: $COMPOSE logs --tail=150 $SERVICES || true
+
+      # Keeps the newest KEEP_IMAGES sha tags of each image (the running and previous ones included).
+      - name: Prune old images
+        if: success()
+        run: |
+          for repo in ott-api ott-admin; do
+            docker image ls "$repo" --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' | sort -r |
+              tail -n +$((KEEP_IMAGES + 1)) | cut -f2 | grep -v ":$GIT_SHA\$" | xargs -r docker image rm || true
+          done
+          docker image prune -f
