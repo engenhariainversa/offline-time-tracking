@@ -58,7 +58,7 @@ test('assigning stores the token in the vault and downloads the employees', asyn
     assignment: { supportPointName: 'North Base', deviceName: 'Pixel 8 · North Base' },
   });
   expect(await vault.get('device.token')).toMatch(/^mock-device:/);
-  expect(s.employees.getState().employees.map((e) => e.name)).toEqual(['Ana Souza', 'Bruno Lima']);
+  expect(s.employees.getState().employees.map((e) => e.name)).toEqual(['Ana Souza', 'Bruno Lima', 'Eduarda Alves']);
 });
 
 test('after a restart the assignment and employees come back from MMKV, even offline', async () => {
@@ -69,11 +69,11 @@ test('after a restart the assignment and employees come back from MMKV, even off
   second.transport.controls.offline = true;
   await second.device.getState().restore();
   expect(second.device.getState().status).toBe('assigned');
-  expect(second.employees.getState().employees).toHaveLength(2);
+  expect(second.employees.getState().employees).toHaveLength(3);
 
   await second.employees.getState().download();
   expect(second.employees.getState()).toMatchObject({ error: 'No connection to the server.' });
-  expect(second.employees.getState().employees).toHaveLength(2); // the offline copy survives a failed refresh
+  expect(second.employees.getState().employees).toHaveLength(3); // the offline copy survives a failed refresh
 });
 
 test('a revoked device goes back to setup and forgets the employees', async () => {
@@ -95,5 +95,5 @@ test('reassigning keeps the same device id', async () => {
   expect(s.device.getState().deviceId).toBe(id);
   await signInAndAssign(s, 1);
   expect(s.device.getState()).toMatchObject({ deviceId: id, assignment: { supportPointName: 'River Outpost' } });
-  expect(s.employees.getState().employees.map((e) => e.name)).toEqual(['Eduarda Alves']);
+  expect(s.employees.getState().employees.map((e) => e.name)).toEqual(['Ana Souza', 'Bruno Lima', 'Eduarda Alves']);
 });

@@ -44,6 +44,12 @@ export class DevicesService {
     return { device: record.device, supportPoint, deviceToken };
   }
 
+  async revoke(admin: Admin, id: string) {
+    const record = await this.devices.revoke(id, admin.companyId, admin.id);
+    if (!record) throw notFound('Device not found.');
+    return record.device;
+  }
+
   list(companyId: string) {
     return this.devices.listByCompany(companyId);
   }
@@ -51,7 +57,7 @@ export class DevicesService {
   async employeesFor(record: DeviceRecord): Promise<DeviceEmployeesResponse> {
     const supportPoint = await this.supportPoints.findById(record.device.supportPointId);
     if (!supportPoint) throw notFound('Support point not found.');
-    const employees = await this.employees.listActiveBySupportPoint(supportPoint.id);
+    const employees = await this.employees.listActiveByCompany(record.companyId);
     await this.devices.touchLastSeen(record.device.id);
     return { supportPoint, employees, generatedAt: new Date().toISOString() };
   }

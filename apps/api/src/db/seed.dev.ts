@@ -51,9 +51,11 @@ export async function seedDev(connectionString?: string, log: (msg: string) => v
     }
     for (const e of EMPLOYEES) {
       await client.query(
-        `INSERT INTO employees (company_id, support_point_id, name, registration, role)
-         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (company_id, registration) DO NOTHING`,
-        [DEMO_COMPANY_ID, SUPPORT_POINTS[e.sp]!.id, e.name, e.registration, e.role],
+        `INSERT INTO employees (company_id, support_point_id, name, registration, role, code)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (company_id, registration) DO UPDATE SET code = EXCLUDED.code`,
+        // Punch code = the 4-digit registration number, easy to remember in a demo.
+        [DEMO_COMPANY_ID, SUPPORT_POINTS[e.sp]!.id, e.name, e.registration, e.role, Number(e.registration)],
       );
     }
     await client.query('COMMIT');
