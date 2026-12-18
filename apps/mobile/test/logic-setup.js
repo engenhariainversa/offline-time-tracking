@@ -12,3 +12,7 @@ jest.mock('expo-secure-store', () => require('./fakes/secure-store'));
 jest.mock('expo-device', () => ({ osName: 'iOS', modelName: 'Test', osVersion: '18.0' }));
 jest.mock('expo-application', () => ({ nativeApplicationVersion: '0.1.0', nativeBuildVersion: '1' }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { scheme: 'ott' } } }));
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-sqlite', () => {
+  throw new Error('expo-sqlite is native: use the SqlDatabase port (test/node-sqlite-database.js) in logic tests');
+});

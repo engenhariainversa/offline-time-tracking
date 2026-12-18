@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Alert, FlatList, RefreshControl, Text, TextInput, View } from 'react-native';
 import { useDeviceStore } from '@/features/device-setup/viewmodel/useDeviceStore';
 import { tokens } from '@/theme/tokens';
+import { BackHeader } from '@/ui/back-header';
 import { Button } from '@/ui/button';
 import { ErrorText } from '@/ui/error-text';
 import { Screen } from '@/ui/screen';
@@ -37,7 +38,8 @@ export function EmployeesScreen() {
 
   return (
     <Screen padded={false}>
-      <View className="gap-1 px-6 pb-3 pt-4">
+      <BackHeader title="Employees" />
+      <View className="gap-1 px-6 pb-3">
         <Text className="text-xs font-semibold uppercase tracking-widest text-app-primary">Support point</Text>
         <Text className="text-2xl font-bold text-app-text">{assignment?.supportPointName ?? '—'}</Text>
         <Text className="text-sm text-app-text-muted">
@@ -81,7 +83,7 @@ export function EmployeesScreen() {
             <View className="flex-1">
               <Text className="font-semibold text-app-text">{item.name}</Text>
               <Text className="text-sm text-app-text-muted">
-                #{item.registration}
+                Code {item.code} · #{item.registration}
                 {item.role ? ` · ${item.role}` : ''}
               </Text>
             </View>
