@@ -50,6 +50,9 @@ Everything in English: code, comments, docs, commit messages, UI strings.
   additive (expand/contract): new columns nullable or with a default; removals in a later PR.
 - In production migrations run as a deploy step in a one-off container, before services are recreated.
   The API never migrates on boot.
+- Seeds: `db:seed` (production, runs on every deploy) holds only what production needs; demo data lives in
+  `db:seed:dev`, which the deploy never runs. **No seed creates an admin**: the first admin comes from `/setup`
+  in the admin panel with the `SETUP_TOKEN` (printed in the API log when unset), in dev and in production.
 
 ## Build and tests
 
