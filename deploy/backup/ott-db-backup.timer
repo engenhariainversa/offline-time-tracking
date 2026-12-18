@@ -1,0 +1,11 @@
+# Daily at 03:15 server time. Persistent=true runs a missed backup after the machine was off.
+[Unit]
+Description=Daily backup of the OTT production Postgres
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
