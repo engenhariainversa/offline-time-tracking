@@ -87,13 +87,15 @@ Submit or Update, no `eas.json`.
 ```bash
 pnpm --filter mobile ota:publish staging --dry-run                 # export + checks; nothing is uploaded
 pnpm --filter mobile ota:publish staging -m "fix the login text"
-git tag v0.1.1 && pnpm --filter mobile ota:publish production      # production only from a vX.Y.Z tag
+git tag v0.1.1 && pnpm --filter mobile ota:publish production      # production from a vX.Y.Z tag
+pnpm --filter mobile ota:publish production --from-main            # or from the tip of origin/main (what CI does)
 pnpm --filter mobile ota:publish production --rollout-percentage 20
 ```
 
 `scripts/ota-publish.mjs`:
 
-1. Refuses a dirty worktree (every update is a commit) and, for `production`, a HEAD without a `vX.Y.Z` tag.
+1. Refuses a dirty worktree (every update is a commit) and, for `production`, a HEAD without a `vX.Y.Z` tag
+   (with `--from-main`: a HEAD that is not the tip of `origin/main`).
    Hotfix: `git switch -c hotfix/<x> vX.Y.Z`, fix, commit, `git tag vX.Y.(Z+1)`, publish from there.
 2. Refuses while the OTA config is incomplete (`otaMissing` in `app.config.js`).
 3. Reads the publishing token (an API key of the app, created in the OTA panel): `EOO_TOKEN`, else the macOS

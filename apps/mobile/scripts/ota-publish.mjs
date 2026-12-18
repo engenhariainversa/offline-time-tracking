@@ -3,13 +3,15 @@
 // so the bundle never picks up a local .env. Never EAS Update.
 //
 //   pnpm --filter mobile ota:publish staging -m "what changed"
-//   pnpm --filter mobile ota:publish production                         # only from a commit tagged vX.Y.Z
+//   pnpm --filter mobile ota:publish production                         # from a commit tagged vX.Y.Z
+//   pnpm --filter mobile ota:publish production --from-main             # from the tip of origin/main (CI)
 //   pnpm --filter mobile ota:publish production --rollout-percentage 20
 //   pnpm --filter mobile ota:publish staging --dry-run                  # export + checks, nothing is uploaded
 //
 // Rules (README.md, "OTA updates"):
 // - clean worktree: every update matches a commit;
-// - production only from a commit tagged vX.Y.Z (hotfix: branch from the tag, fix, new patch tag);
+// - production only from a commit tagged vX.Y.Z (hotfix: branch from the tag, fix, new patch tag) or, with
+//   --from-main, from the commit at the tip of origin/main (the "Mobile OTA" workflow on every merge to main);
 // - only JS goes over the air. A native change changes the fingerprint and the update simply does not reach older
 //   builds: cut a store build;
 // - one fixed machine publishes (the one that builds): the fingerprint computed here must match the build's.
@@ -30,7 +32,7 @@ import { assertProfiles, profileEnv } from './profiles.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const USAGE =
-  'usage: node scripts/ota-publish.mjs <staging|production> [-m "message"] [--rollout-percentage N] [--dry-run]';
+  'usage: node scripts/ota-publish.mjs <staging|production> [-m "message"] [--rollout-percentage N] [--from-main] [--dry-run]';
 
 function die(message) {
   console.error(`error: ${message}`);
@@ -47,6 +49,7 @@ try {
 }
 
 let dryRun = false;
+let fromMain = false;
 const extra = [];
 for (let i = 0; i < rest.length; i++) {
   const arg = rest[i];
@@ -59,6 +62,8 @@ for (let i = 0; i < rest.length; i++) {
     extra.push('--rollout-percentage', String(n));
   } else if (arg === '--dry-run') {
     dryRun = true;
+  } else if (arg === '--from-main') {
+    fromMain = true;
   } else {
     die(`unknown argument: ${arg}\n${USAGE}`);
   }
@@ -73,17 +78,28 @@ const status = git('status', '--porcelain');
 if (status.status !== 0) die('not a git repository');
 if (status.stdout.trim()) refuse('dirty worktree: commit or discard the changes before publishing');
 
-// Production comes from a tag: what is in the stores + OTA is always a named version.
+// Production comes from a named version (a vX.Y.Z tag) or, with --from-main, from what is on main right now: the
+// "Mobile OTA" workflow publishes every eligible merge straight to production (Pedro, 2026-12-18).
 if (channel === 'production') {
   const tags = git('tag', '--points-at', 'HEAD')
     .stdout.split('\n')
     .filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
-  if (tags.length) console.log(`==> tag ${tags.join(', ')}`);
-  else
+  if (tags.length) {
+    console.log(`==> tag ${tags.join(', ')}`);
+  } else if (fromMain) {
+    const head = git('rev-parse', 'HEAD').stdout.trim();
+    const fetched = git('fetch', '--quiet', 'origin', 'main').status === 0;
+    const tip = fetched ? git('rev-parse', 'FETCH_HEAD').stdout.trim() : '';
+    if (fetched && head === tip) console.log(`==> HEAD ${head.slice(0, 7)} is the tip of origin/main`);
+    else
+      refuse(`--from-main: HEAD is not the tip of origin/main${fetched ? ` (${tip.slice(0, 7)})` : ' (fetch failed)'}`);
+  } else {
     refuse(
-      'production OTA only goes out from a commit tagged vX.Y.Z. Hotfix: `git switch -c hotfix/<x> vX.Y.Z`, ' +
-        'fix, commit, `git tag vX.Y.(Z+1)` and publish from there (then bring the fix to main).',
+      'production OTA only goes out from a commit tagged vX.Y.Z or, with --from-main, from the tip of origin/main. ' +
+        'Hotfix: `git switch -c hotfix/<x> vX.Y.Z`, fix, commit, `git tag vX.Y.(Z+1)` and publish from there ' +
+        '(then bring the fix to main).',
     );
+  }
 }
 
 const { expo } = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
