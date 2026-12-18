@@ -3,6 +3,7 @@
     "name": "OTT",
     "slug": "offline-time-tracking",
     "scheme": "ott",
+    "platforms": ["ios", "android"],
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -31,6 +32,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "ota": {
+        "url": "https://ota.engenhariainversa.com.br/manifest",
+        "appId": "b9875452-9af5-455b-a15e-4bb29eaef2c6"
+      }
     }
   }
 }
