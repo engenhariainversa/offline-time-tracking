@@ -69,6 +69,21 @@ pnpm --filter mobile start    # Metro for later JS-only changes
 - `EXPO_PUBLIC_API_MODE=http` uses `EXPO_PUBLIC_API_URL`. The Android emulator reaches your machine at
   `http://10.0.2.2:4050`; a physical phone needs your machine's LAN IP (e.g. `http://192.168.0.10:4050`).
 - After changing `EXPO_PUBLIC_*`, restart Metro with `--clear` (values are inlined into the bundle).
+- Against production (no local backend): `EXPO_PUBLIC_API_MODE=http` and
+  `EXPO_PUBLIC_API_URL=https://ott-api.soupedrogoiano.dev` in `apps/mobile/.env`. Signing in there uses real
+  production data: only with a real admin account.
+
+iOS Simulator, step by step (MMKV and SecureStore need a development build; Expo Go does not work):
+
+```bash
+cd apps/mobile
+pnpm exec expo prebuild --platform ios --clean                 # generates ios/ (gitignored) + pod install
+pnpm exec expo start --dev-client --clear                      # terminal 1: Metro
+pnpm exec expo run:ios --device "iPhone 17 Pro" --no-bundler   # terminal 2: build, install, open
+```
+
+If the dev build opens on "Could not connect to the server", Metro was not running when it launched: start it
+and tap Reload (`docs/lessons/2026-12-18-dev-build-opens-before-metro.md`).
 
 Flow: admin signs in → picks the support point → the phone is assigned (device token saved in SecureStore) →
 employees are downloaded to MMKV → employee list (search, pull to refresh, works offline). "Change support
