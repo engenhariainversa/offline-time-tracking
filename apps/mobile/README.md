@@ -49,3 +49,64 @@ export GOOGLE_SERVICES_PLIST="$RUNNER_TEMP/GoogleService-Info.plist"
 These files are client config (they end up inside the app binary anyway), not server credentials; they stay out of
 the public repo so the API keys are not scraped. Restrict the keys in Google Cloud (Android package + SHA, iOS bundle
 id). Firebase Admin SDK service-account JSONs are real secrets and never go near the app.
+
+## OTA updates
+
+JS-only changes reach installed builds over the air through `expo-updates` and **our own** OTA server,
+`https://ota.engenhariainversa.com.br` (app "Offline Time Tracking" in the panel). No EAS anywhere: no EAS Build,
+Submit or Update, no `eas.json`.
+
+| What            | Where                                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Server + app id | `extra.ota.url` / `extra.ota.appId` in `app.json` (the app id goes in the `expo-app-id` header)                   |
+| Code signing    | `certs/ota-certificate.pem`: the app's **public** certificate, committed; the private key never leaves the server |
+| Channel         | `OTA_CHANNEL` of the build profile (`scripts/profiles.mjs`), baked into the binary                                |
+| Runtime version | `fingerprint` policy; `fingerprint.config.js` says what counts as a native change                                 |
+| Config          | `app.config.js` (`withOta`); OTA is off and publishing refuses to run while anything is missing                   |
+
+- **Channels.** `staging` and `production` exist on the server, each linked to the branch of the same name. Both
+  profiles point at `https://ott-api.soupedrogoiano.dev` (there is no staging API yet); `staging` is what internal
+  test builds listen on, so an update can be tried there first. A build without a profile (`expo run:ios`, dev
+  client) asks for channel `development`, which the server does not have: dev builds never get an update.
+- **Code signing.** The server signs every manifest (`rsa-v1_5-sha256`, `keyid: main`) and the app rejects one
+  without a valid signature, so a compromised server or hijacked DNS cannot push JS to phones. Changing the
+  certificate is a native change (new store build). `start`, `ios` and `android` set `DISABLE_CODE_SIGNING=1`:
+  `expo start` has no private key to sign development manifests.
+- **Boot.** Every cold start asks the server (`ON_LOAD`); an update that downloads within 3 s opens right away,
+  a slower one opens on the next cold start.
+- **What goes over the air.** Screens, logic, texts, styles, images imported by JS. **Not**: a new native
+  library, config plugin, permission, icon, splash, name, `scheme`, `platforms` or the certificate. Those change
+  the fingerprint, so the update simply does not reach older builds (and cannot break them): cut a store build.
+  Check a runtime with `OTA_CHANNEL=production node node_modules/expo-updates/bin/cli runtimeversion:resolve
+--platform ios --workflow managed` (in `apps/mobile`).
+- **No web build.** `platforms` is `["ios", "android"]`: `expo export` (which `eoas publish` runs) would otherwise
+  also bundle for web and fail, since the app has no `react-native-web`.
+
+### Publishing an update
+
+```bash
+pnpm --filter mobile ota:publish staging --dry-run                 # export + checks; nothing is uploaded
+pnpm --filter mobile ota:publish staging -m "fix the login text"
+git tag v0.1.1 && pnpm --filter mobile ota:publish production      # production only from a vX.Y.Z tag
+pnpm --filter mobile ota:publish production --rollout-percentage 20
+```
+
+`scripts/ota-publish.mjs`:
+
+1. Refuses a dirty worktree (every update is a commit) and, for `production`, a HEAD without a `vX.Y.Z` tag.
+   Hotfix: `git switch -c hotfix/<x> vX.Y.Z`, fix, commit, `git tag vX.Y.(Z+1)`, publish from there.
+2. Refuses while the OTA config is incomplete (`otaMissing` in `app.config.js`).
+3. Reads the publishing token (an API key of the app, created in the OTA panel): `EOO_TOKEN`, else the macOS
+   Keychain item `offline-time-tracking-ota-token`, else `~/.config/offline-time-tracking/ota-token` (chmod 600;
+   `RELEASE_CREDENTIALS_DIR` overrides the folder). Never in the repo, never printed.
+   `security add-generic-password -s offline-time-tracking-ota-token -a "$USER" -w` stores it in the Keychain.
+4. Exports the profile env (`EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_API_MODE=http`, `OTA_CHANNEL`) with
+   `EXPO_NO_DOTENV=1`, so a local `.env` never ends up in an update; rebuilds the workspace packages the app
+   imports; clears Metro's cache (it keeps `EXPO_PUBLIC_*` values already inlined).
+5. Prints the iOS and Android runtime versions, then runs `eoas publish` (pinned in devDependencies) to the
+   branch of the channel, both platforms. `--dry-run` instead runs the same `expo export` into `dist/` and checks
+   that both bundles point at the profile's API URL.
+
+**One machine publishes**: the fingerprint is computed where you publish and must match the build's, so publish
+from the Mac that builds the store binaries, from a clean checkout with `pnpm install` done. Roll back from the OTA
+panel or by publishing again from the good tag.
