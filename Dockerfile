@@ -28,7 +28,7 @@ RUN pnpm install --frozen-lockfile --filter "!mobile"
 # ============================================================
 FROM deps AS source
 COPY . .
-RUN pnpm --filter @repo/api-contract build
+RUN pnpm --filter @repo/api-contract --filter @repo/brand build
 
 # ============================================================
 # API (NestJS, port 4050)

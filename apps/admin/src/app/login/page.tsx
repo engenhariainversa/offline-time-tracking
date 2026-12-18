@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { AuthFrame } from '@/components/auth-frame';
 import { getSessionToken } from '@/lib/session';
 import { LoginForm } from './login-form';
 
@@ -10,22 +11,22 @@ const SETUP_NOTICES: Record<string, string> = {
   closed: 'Setup was already completed. Sign in instead.',
 };
 
+/** Outside the shell (deploy-kit spa-app-shell): no sidebar or navbar, so the screen's `<h1>` is its own. */
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ setup?: string }> }) {
   if (await getSessionToken()) redirect('/');
   const { setup } = await searchParams;
   const notice = setup ? SETUP_NOTICES[setup] : undefined;
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-8">
-        <p className="font-mono text-xs tracking-widest text-primary uppercase">Offline Time Tracking</p>
-        <h1 className="mt-2 mb-6 text-2xl font-semibold">Admin sign in</h1>
-        {notice ? (
-          <p role="status" className="mb-4 rounded-lg border border-border px-3 py-2 text-sm">
-            {notice}
-          </p>
-        ) : null}
-        <LoginForm />
-      </div>
-    </main>
+    <AuthFrame title={<h1 className="font-heading text-xl font-semibold">Sign in</h1>}>
+      {notice ? (
+        <p
+          role="status"
+          className="mb-4 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-sm text-success"
+        >
+          {notice}
+        </p>
+      ) : null}
+      <LoginForm />
+    </AuthFrame>
   );
 }
