@@ -1,0 +1,15 @@
+# systemd USER unit (runs as the operator account, like the other backups on the machine).
+# Installed by deploy/backup/install.sh; the script it runs is the installed copy, outside any checkout.
+[Unit]
+Description=Backup of the OTT production Postgres (ott-prod-db)
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment=OTT_DB_CONTAINER=ott-prod-db
+Environment=OTT_BACKUP_DIR=/mnt/hd2tb/ott-prod/backups/daily
+Environment=OTT_BACKUP_RETENTION_DAYS=14
+Environment=OTT_BACKUP_KEEP_MIN=7
+ExecStart=/bin/bash /mnt/hd2tb/ott-prod/bin/ott-db-backup.sh
+Nice=10
+IOSchedulingClass=idle

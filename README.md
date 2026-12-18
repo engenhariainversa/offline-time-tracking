@@ -189,7 +189,92 @@ previous file if the test fails). DNS: proxied CNAMEs to the tunnel in the `soup
 
 Check: `curl https://ott-api.soupedrogoiano.dev/health` → `{"status":"ok","version":"<sha>"}`.
 
-Not done yet:
+Not done yet: mobile release builds with `EXPO_PUBLIC_API_URL=https://ott-api.soupedrogoiano.dev` (skill
+`mobile-release`).
 
-1. Continuous deploy with a self-hosted runner (skill `github-selfhosted-deploy`) and database backups.
-2. Mobile release builds with `EXPO_PUBLIC_API_URL=https://ott-api.soupedrogoiano.dev` (skill `mobile-release`).
+## CI and continuous deployment
+
+| Workflow                           | Trigger                                  | Runs on                                        |
+| ---------------------------------- | ---------------------------------------- | ---------------------------------------------- |
+| `.github/workflows/ci.yml`         | pull request, manual                     | GitHub-hosted `ubuntu-latest`                  |
+| `.github/workflows/commitlint.yml` | pull request                             | GitHub-hosted `ubuntu-latest`                  |
+| `.github/workflows/deploy.yml`     | push to `main` (every merged PR), manual | self-hosted `[self-hosted, ott, jarvis, prod]` |
+
+**CI** (`ci.yml`): `format:check`, then `typecheck`, `lint`, `test` (with a `postgres:16-alpine` service for
+the API integration tests) and `build`, plus the production images of both targets (`docker build`, no push).
+
+**Deploy** (`deploy.yml`), API and admin only (mobile has its own workflows on another machine):
+
+1. check `/mnt/hd2tb/ott-prod/.env` (read-only, names only) → build `ott-api:<sha>` and `ott-admin:<sha>`
+   (7-char commit sha; `/health` reports it);
+2. record the sha the containers are running (rollback target) → `up --wait db` → `pg_dump` to
+   `/mnt/hd2tb/ott-prod/backups/pre-deploy/` (last 10 kept);
+3. migrations and production seed in one-off containers of the NEW image (a failure here leaves the old version
+   up) → `up -d --wait` (every service has a healthcheck);
+4. warn if `deploy/nginx/ott.conf` differs from the installed vhost (the runner cannot write to the proxy);
+5. health: `/health` must report the new sha through the local nginx and through
+   `https://ott-api.soupedrogoiano.dev/health`; the admin `/login` must answer through both;
+6. on failure after step 3: roll `api` and `admin` back to the recorded sha (`--no-build`), print the logs and
+   end red; on success: keep the 5 newest sha tags of each image.
+
+Test the rollback once: Actions → deploy → Run workflow → `force_healthcheck_failure`. Migrations are never
+rolled back (they are additive, see "Database and migrations" in `CLAUDE.md`). The manual steps above stay valid
+as a fallback; stop the runner service first so a merge does not deploy at the same time.
+
+### Security of the self-hosted runner (public repository)
+
+- Only `deploy.yml` uses it: triggers `push` to `main` and `workflow_dispatch`, a job `if:` that also requires
+  `refs/heads/main`, and the `production` environment (deployment branches: `main` only).
+- A fork pull request can add its own workflow that targets the runner's labels, so the runner itself refuses
+  any other job: `deploy/runner/job-started.sh` (installed root-owned at
+  `/usr/local/lib/ott-runner/job-started.sh`, set in the runner's `.env` as `ACTIONS_RUNNER_HOOK_JOB_STARTED`)
+  fails every job that is not `push`/`workflow_dispatch` on `main` with a workflow file from `main`.
+- Repository setting: fork pull request workflows need approval from a maintainer for **all outside
+  contributors** (`fork-pr-contributor-approval` = `all_external_contributors`).
+- The runner runs as the dedicated system user `ott-deploy` (no login shell, no sudo), in the `docker` group
+  (needed for `docker compose`; the docker group is root-equivalent on the host, which is why the job hook
+  above matters). Its only file access: read `/mnt/hd2tb/ott-prod/.env`, write
+  `/mnt/hd2tb/ott-prod/backups/pre-deploy/` (POSIX ACLs), and its own folder `/mnt/hd2tb/github-runner-ott`.
+- No secrets in GitHub: the `.env` stays on the server. The workflow token is `contents: read`.
+
+### Runner setup (once, on jarvis)
+
+As the operator, in an interactive terminal (the script calls `sudo` itself and uses `gh`; idempotent):
+
+```bash
+bash deploy/runner/register-runner.sh
+```
+
+It creates the system user `ott-deploy` (no login shell, `docker` group), installs the job-started hook
+root-owned, downloads runner v2.338.2 into `/mnt/hd2tb/github-runner-ott` (sha256 checked against the
+release), registers it as `jarvis-ott` with labels `ott,jarvis,prod`, installs the service in
+`github-runners.slice`, sets the ACLs above and waits until GitHub shows the runner online.
+
+Check: `gh api repos/engenhariainversa/offline-time-tracking/actions/runners --jq '.runners[] | [.name,.status] | @tsv'`.
+
+## Backups
+
+- **Daily** at 03:15 server time (up to 10 min random delay; a run missed while the machine was off happens at
+  the next boot): systemd user timer `ott-db-backup.timer` of the operator account → `pg_dump -Fc` of
+  `ott-prod-db` into `/mnt/hd2tb/ott-prod/backups/daily/`, checked with `pg_restore --list`, kept 14 days (never
+  fewer than the newest 7). Install or update: `bash deploy/backup/install.sh` (copies the script to
+  `/mnt/hd2tb/ott-prod/bin/`). Logs: `journalctl --user -u ott-db-backup.service`.
+- **Before each deploy**: the same script, into `backups/pre-deploy/` (last 10; the file name ends with the sha).
+- Same disk as production: it covers mistakes and bad migrations, not the loss of the machine. An off-machine
+  copy is still to do.
+
+Restore test (throwaway container, compares the row count of every table with production; read-only there):
+
+```bash
+bash deploy/backup/restore-test.sh             # newest daily dump, or pass a file
+```
+
+Restore into production (the apps stop; the dump replaces the current data):
+
+```bash
+C="docker compose --env-file /mnt/hd2tb/ott-prod/.env -f docker-compose.yml -f docker-compose.prod.yml"
+$C stop api admin
+$C exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' \
+  < /mnt/hd2tb/ott-prod/backups/daily/<file>.dump
+$C up -d --wait
+```
