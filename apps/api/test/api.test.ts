@@ -1,7 +1,7 @@
 // Integration test: the real Nest app over a real Postgres (DATABASE_URL_TEST, wiped on start).
 //   docker compose -f docker-compose.dev.yml up -d db && pnpm --filter api test
+// Demo data comes from the dev seed; the admin is created the only way there is: POST /setup.
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import {
   assignDeviceResponse,
   deviceEmployeesResponse,
@@ -10,51 +10,69 @@ import {
   errorBody,
   loginResponse,
   meResponse,
+  setupStatusResponse,
   supportPointListResponse,
 } from '@repo/api-contract';
-import { Client } from 'pg';
-import request from 'supertest';
+import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from '../src/app.module';
-import { loadDevEnv } from '../src/config/load-env';
-import { migrate } from '../src/db/migrate';
 import { seed } from '../src/db/seed';
+import { DEMO_COMPANY_NAME, seedDev } from '../src/db/seed.dev';
+import { createTestApp, resetDatabase, sql, testDatabaseUrl } from './helpers';
 
-loadDevEnv();
-const TEST_URL = process.env.DATABASE_URL_TEST;
-if (!TEST_URL) throw new Error('DATABASE_URL_TEST is not set (see .env.example).');
+const SETUP_TOKEN = 'api-test-setup-token-with-more-than-32-chars';
+const ADMIN = { email: 'admin@ott.local', password: 'correct horse battery staple', name: 'Administrator' };
 
 let app: INestApplication;
 let http: ReturnType<typeof request>;
 
-async function resetDatabase() {
-  const client = new Client({ connectionString: TEST_URL });
-  await client.connect();
-  await client.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-  await client.end();
-}
-
 async function adminToken() {
-  const res = await http.post('/auth/login').send({ email: 'ADMIN@ott.local', password: 'admin123' }).expect(200);
+  const res = await http.post('/auth/login').send({ email: 'ADMIN@ott.local', password: ADMIN.password }).expect(200);
   return loginResponse.parse(res.body).accessToken;
 }
 
 beforeAll(async () => {
-  process.env.DATABASE_URL = TEST_URL;
-  process.env.JWT_SECRET ??= 'test-secret-at-least-16-chars';
-  process.env.NODE_ENV = 'test';
   await resetDatabase();
-  await migrate(TEST_URL, () => undefined);
-  await seed(TEST_URL, () => undefined);
-
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  app = moduleRef.createNestApplication();
-  await app.init();
-  http = request(app.getHttpServer());
+  await seed(testDatabaseUrl(), () => undefined);
+  await seedDev(testDatabaseUrl(), () => undefined);
+  ({ app, http } = await createTestApp({ SETUP_TOKEN }));
+  await http
+    .post('/setup')
+    .send({ token: SETUP_TOKEN, ...ADMIN })
+    .expect(201);
 });
 
 afterAll(async () => {
   await app?.close();
+});
+
+describe('seeds', () => {
+  it('the production seed creates no admin and no company', async () => {
+    await resetDatabase();
+    await seed(testDatabaseUrl(), () => undefined);
+    await seed(testDatabaseUrl(), () => undefined);
+    expect(await sql('SELECT id FROM admin_users')).toHaveLength(0);
+    expect(await sql('SELECT id FROM companies')).toHaveLength(0);
+    // Restore the fixture of this file (the app keeps its pool; only the rows change).
+    await seedDev(testDatabaseUrl(), () => undefined);
+    await http
+      .post('/setup')
+      .send({ token: SETUP_TOKEN, ...ADMIN })
+      .expect(201);
+  });
+
+  it('the dev seed creates demo data but no admin, and refuses production', async () => {
+    const before = await sql('SELECT id FROM admin_users');
+    await seedDev(testDatabaseUrl(), () => undefined);
+    expect(await sql('SELECT id FROM admin_users')).toEqual(before);
+    expect(setupStatusResponse.parse((await http.get('/setup/status')).body).required).toBe(false);
+    const env = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      await expect(seedDev(testDatabaseUrl(), () => undefined)).rejects.toThrow(/refused/);
+    } finally {
+      process.env.NODE_ENV = env;
+    }
+  });
 });
 
 describe('health', () => {
@@ -80,7 +98,7 @@ describe('admin auth', () => {
     const res = await http.get('/auth/me').set('Authorization', `Bearer ${token}`).expect(200);
     const me = meResponse.parse(res.body);
     expect(me.admin.email).toBe('admin@ott.local');
-    expect(me.company.name).toBe('Engenharia Inversa Field Services');
+    expect(me.company.name).toBe(DEMO_COMPANY_NAME);
   });
 
   it('protects admin routes', async () => {

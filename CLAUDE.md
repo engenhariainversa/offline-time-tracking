@@ -50,6 +50,9 @@ Everything in English: code, comments, docs, commit messages, UI strings.
   additive (expand/contract): new columns nullable or with a default; removals in a later PR.
 - In production migrations run as a deploy step in a one-off container, before services are recreated.
   The API never migrates on boot.
+- Seeds: `db:seed` (production, runs on every deploy) holds only what production needs; demo data lives in
+  `db:seed:dev`, which the deploy never runs. **No seed creates an admin**: the first admin comes from `/setup`
+  in the admin panel with the `SETUP_TOKEN` (printed in the API log when unset), in dev and in production.
 
 ## Build and tests
 
@@ -64,3 +67,11 @@ Everything in English: code, comments, docs, commit messages, UI strings.
 ## Git
 
 - Commit messages and PR titles/bodies in English. Never commit `.env` files (only `.env.example`).
+- Commits follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/):
+  `<type>(<scope>)!: <subject>`. Types: `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `perf`.
+  Optional scope: `api`, `admin`, `mobile`, `contract`, `deploy`. `!` (plus a `BREAKING CHANGE:` footer) when
+  operators or clients must act. Subject in the imperative, no trailing period, ~72 chars max.
+- Commits are atomic and in a logical order: each one builds and passes `pnpm turbo run typecheck lint test build`
+  on its own and can be undone with `git revert` without breaking the others (contract before its consumers,
+  migrations with the code that needs them). Rewrite local, unpushed commits to get there; never rewrite pushed ones.
+- Branch from `origin/main` (`git fetch` first), not from a possibly stale local `main`.

@@ -37,10 +37,11 @@ services:
       ADMIN_TOKEN_TTL: ${ADMIN_TOKEN_TTL:-28800}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       GIT_SHA: ${GIT_SHA:-dev}
-      # Only read by the seed step (first deploy).
-      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
-      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Administrator}
+      # First admin (/setup): empty = generated at boot and printed once in the API log.
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      STAFF_BOOTSTRAP_EMAILS: ${STAFF_BOOTSTRAP_EMAILS:-}
+      # One hop in front of the API: nginx (X-Forwarded-For = CF-Connecting-IP) or the admin server.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
     depends_on:
       db:
         condition: service_healthy
