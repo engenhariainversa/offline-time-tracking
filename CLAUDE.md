@@ -64,3 +64,11 @@ Everything in English: code, comments, docs, commit messages, UI strings.
 ## Git
 
 - Commit messages and PR titles/bodies in English. Never commit `.env` files (only `.env.example`).
+- Commits follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/):
+  `<type>(<scope>)!: <subject>`. Types: `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `perf`.
+  Optional scope: `api`, `admin`, `mobile`, `contract`, `deploy`. `!` (plus a `BREAKING CHANGE:` footer) when
+  operators or clients must act. Subject in the imperative, no trailing period, ~72 chars max.
+- Commits are atomic and in a logical order: each one builds and passes `pnpm turbo run typecheck lint test build`
+  on its own and can be undone with `git revert` without breaking the others (contract before its consumers,
+  migrations with the code that needs them). Rewrite local, unpushed commits to get there; never rewrite pushed ones.
+- Branch from `origin/main` (`git fetch` first), not from a possibly stale local `main`.
