@@ -239,34 +239,16 @@ as a fallback; stop the runner service first so a merge does not deploy at the s
 
 ### Runner setup (once, on jarvis)
 
-Runner v2.338.2, extracted in `/mnt/hd2tb/github-runner-ott` (sha256 checked against the release). With sudo,
-from a checkout of this repo:
+As the operator, in an interactive terminal (the script calls `sudo` itself and uses `gh`; idempotent):
 
 ```bash
-sudo useradd --system --home-dir /mnt/hd2tb/github-runner-ott --shell /usr/sbin/nologin --groups docker ott-deploy
-sudo chown -R ott-deploy:ott-deploy /mnt/hd2tb/github-runner-ott
-sudo install -D -o root -g root -m 755 deploy/runner/job-started.sh /usr/local/lib/ott-runner/job-started.sh
-cd /mnt/hd2tb/github-runner-ott
-sudo -u ott-deploy -H ./config.sh --unattended --url https://github.com/engenhariainversa/offline-time-tracking \
-  --token "$(gh api -X POST repos/engenhariainversa/offline-time-tracking/actions/runners/registration-token --jq .token)" \
-  --name jarvis-ott --labels ott,jarvis,prod --work _work
-echo 'ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/ott-runner/job-started.sh' | sudo -u ott-deploy tee -a .env
-sudo ./svc.sh install ott-deploy
-# same CPU/RAM slice as the other runners of the machine, then start
-U=actions.runner.engenhariainversa-offline-time-tracking.jarvis-ott.service
-sudo mkdir -p /etc/systemd/system/$U.d
-printf '[Service]\nSlice=github-runners.slice\n' | sudo tee /etc/systemd/system/$U.d/slice.conf
-sudo systemctl daemon-reload && sudo ./svc.sh start
+bash deploy/runner/register-runner.sh
 ```
 
-File access of `ott-deploy`, as the operator who owns these paths (no sudo):
-
-```bash
-setfacl -m u:ott-deploy:x /mnt/hd2tb/ott-prod /mnt/hd2tb/ott-prod/backups
-setfacl -m u:ott-deploy:r /mnt/hd2tb/ott-prod/.env
-mkdir -p /mnt/hd2tb/ott-prod/backups/pre-deploy
-setfacl -m u:ott-deploy:rwx -m d:u:ott-deploy:rw -m "d:u:$(id -un):rw" /mnt/hd2tb/ott-prod/backups/pre-deploy
-```
+It creates the system user `ott-deploy` (no login shell, `docker` group), installs the job-started hook
+root-owned, downloads runner v2.338.2 into `/mnt/hd2tb/github-runner-ott` (sha256 checked against the
+release), registers it as `jarvis-ott` with labels `ott,jarvis,prod`, installs the service in
+`github-runners.slice`, sets the ACLs above and waits until GitHub shows the runner online.
 
 Check: `gh api repos/engenhariainversa/offline-time-tracking/actions/runners --jq '.runners[] | [.name,.status] | @tsv'`.
 

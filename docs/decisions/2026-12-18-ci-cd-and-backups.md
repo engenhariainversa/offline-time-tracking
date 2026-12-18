@@ -29,3 +29,10 @@
   before every deploy (last 10).** Same pattern as the other databases on jarvis (user timer, `pg_dump -Fc`
   inside the container, `pg_restore --list` check). The script is copied to `/mnt/hd2tb/ott-prod/bin/` so the
   timer never depends on a checkout. Off-machine copies are not done yet.
+- **Repository settings (authorized by the owner): fork pull request workflows need approval for all outside
+  contributors; `main` is protected (no force pushes, no deletions, no required reviews, admins may bypass in an
+  emergency).** Required status checks are staged: `commitlint` now; the `ci.yml` checks (`typecheck, lint, test,
+build`, `docker images (api)`, `docker images (admin)`) are added right after this PR merges, because requiring
+  checks that only exist on this branch would block every other pull request until then.
+- **The runner is registered by a script the owner runs (`deploy/runner/register-runner.sh`).** Registering a
+  service needs sudo, which the agent does not have; one idempotent script is safer to run than a pasted block.
