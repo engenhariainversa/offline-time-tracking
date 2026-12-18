@@ -1,7 +1,10 @@
 'use client';
 
 import { ADMIN_PASSWORD_MIN_LENGTH } from '@repo/api-contract';
-import { useActionState, useEffect } from 'react';
+import { useActionState, useEffect, useId, type ReactNode } from 'react';
+import { Button } from '@repo/ui/components/button';
+import { Input } from '@repo/ui/components/input';
+import { Label } from '@repo/ui/components/label';
 import { completeSetup, type SetupFormState } from './actions';
 
 /** API codes → text. A code without an entry shows the API's own message. */
@@ -15,15 +18,20 @@ const MESSAGES: Record<string, string> = {
   UNKNOWN: 'Something went wrong. Try again.',
 };
 
-const input = 'rounded-lg border border-border bg-bg px-3 py-2 outline-none focus:border-primary';
-
-function Field(props: { label: string; hint?: string; children: React.ReactNode }) {
+/** Label + input (+ hint). `children` receives the id that ties the label and the hint to the input. */
+function Field(props: { label: string; hint?: string; children: (id: string, hintId?: string) => ReactNode }) {
+  const id = useId();
+  const hintId = props.hint ? `${id}-hint` : undefined;
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className="text-text-muted">{props.label}</span>
-      {props.children}
-      {props.hint ? <span className="text-xs text-text-muted">{props.hint}</span> : null}
-    </label>
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{props.label}</Label>
+      {props.children(id, hintId)}
+      {props.hint ? (
+        <p id={hintId} className="text-xs text-muted-foreground">
+          {props.hint}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -39,7 +47,7 @@ export function SetupForm({ needsCompany }: { needsCompany: boolean }) {
     return (
       <p role="status" className="text-sm">
         Done.{' '}
-        <a href={state.redirectTo} className="text-primary underline">
+        <a href={state.redirectTo} className="text-primary-ink underline">
           Continue to sign in
         </a>
         .
@@ -50,58 +58,61 @@ export function SetupForm({ needsCompany }: { needsCompany: boolean }) {
   return (
     <form action={action} className="flex flex-col gap-4">
       <Field label="Setup token">
-        <input name="token" type="password" autoComplete="off" required className={input} />
+        {(id) => <Input id={id} name="token" type="password" autoComplete="off" required />}
       </Field>
       {needsCompany ? (
         <Field label="Company name">
-          <input name="companyName" required defaultValue={state.values?.companyName} className={input} />
+          {(id) => <Input id={id} name="companyName" required defaultValue={state.values?.companyName} />}
         </Field>
       ) : null}
       <Field label="Your name">
-        <input name="name" autoComplete="name" required defaultValue={state.values?.name} className={input} />
+        {(id) => <Input id={id} name="name" autoComplete="name" required defaultValue={state.values?.name} />}
       </Field>
       <Field label="Your email">
-        <input
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          defaultValue={state.values?.email}
-          className={input}
-        />
+        {(id) => (
+          <Input
+            id={id}
+            name="email"
+            type="email"
+            autoComplete="username"
+            required
+            defaultValue={state.values?.email}
+          />
+        )}
       </Field>
       <Field label="Password" hint={`At least ${ADMIN_PASSWORD_MIN_LENGTH} characters; a passphrase works well.`}>
-        <input
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          minLength={ADMIN_PASSWORD_MIN_LENGTH}
-          required
-          className={input}
-        />
+        {(id, hintId) => (
+          <Input
+            id={id}
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            minLength={ADMIN_PASSWORD_MIN_LENGTH}
+            required
+            aria-describedby={hintId}
+          />
+        )}
       </Field>
       <Field label="Repeat the password">
-        <input
-          name="passwordConfirm"
-          type="password"
-          autoComplete="new-password"
-          minLength={ADMIN_PASSWORD_MIN_LENGTH}
-          required
-          className={input}
-        />
+        {(id) => (
+          <Input
+            id={id}
+            name="passwordConfirm"
+            type="password"
+            autoComplete="new-password"
+            minLength={ADMIN_PASSWORD_MIN_LENGTH}
+            required
+          />
+        )}
       </Field>
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}
-      <button
-        type="submit"
-        disabled={pending}
-        className="mt-2 rounded-lg bg-primary px-4 py-2 font-medium text-bg transition hover:opacity-90 disabled:opacity-60"
-      >
+      <Button type="submit" disabled={pending} className="mt-2">
         {pending ? 'Creating…' : 'Create the first admin'}
-      </button>
+      </Button>
     </form>
   );
 }

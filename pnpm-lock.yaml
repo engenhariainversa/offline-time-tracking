@@ -33,6 +33,15 @@ importers:
       '@repo/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@repo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: ^0.545.0
+        version: 0.545.0(react@19.2.3)
       next:
         specifier: ^16.0.10
         version: 16.5.3(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)

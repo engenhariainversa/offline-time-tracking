@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: root,
   poweredByHeader: false,
+  // @repo/ui is consumed as TypeScript source (shadcn components, shell, fonts).
+  transpilePackages: ['@repo/ui'],
+  // Dev only: bottom-left is where the sidebar's profile footer lives.
+  devIndicators: { position: 'bottom-right' },
 };
 
 export default nextConfig;
