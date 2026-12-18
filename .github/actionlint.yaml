@@ -1,3 +1,11 @@
-# actionlint: labels of the self-hosted production runner on jarvis (deploy.yml only).
+# actionlint: labels of the self-hosted runners of this repo.
 self-hosted-runner:
-  labels: [ott, jarvis, prod]
+  labels:
+    # Production deploy runner on jarvis (deploy.yml only; deploy/runner/register-runner.sh).
+    - jarvis
+    - prod
+    # OTT mobile runner on hulk (deploy/hulk-runner/install.sh).
+    - hulk
+    - mobile
+    # Shared by both.
+    - ott

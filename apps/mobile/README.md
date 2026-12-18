@@ -87,13 +87,15 @@ Submit or Update, no `eas.json`.
 ```bash
 pnpm --filter mobile ota:publish staging --dry-run                 # export + checks; nothing is uploaded
 pnpm --filter mobile ota:publish staging -m "fix the login text"
-git tag v0.1.1 && pnpm --filter mobile ota:publish production      # production only from a vX.Y.Z tag
+git tag v0.1.1 && pnpm --filter mobile ota:publish production      # production from a vX.Y.Z tag
+pnpm --filter mobile ota:publish production --from-main            # or from the tip of origin/main (what CI does)
 pnpm --filter mobile ota:publish production --rollout-percentage 20
 ```
 
 `scripts/ota-publish.mjs`:
 
-1. Refuses a dirty worktree (every update is a commit) and, for `production`, a HEAD without a `vX.Y.Z` tag.
+1. Refuses a dirty worktree (every update is a commit) and, for `production`, a HEAD without a `vX.Y.Z` tag
+   (with `--from-main`: a HEAD that is not the tip of `origin/main`).
    Hotfix: `git switch -c hotfix/<x> vX.Y.Z`, fix, commit, `git tag vX.Y.(Z+1)`, publish from there.
 2. Refuses while the OTA config is incomplete (`otaMissing` in `app.config.js`).
 3. Reads the publishing token (an API key of the app, created in the OTA panel): `EOO_TOKEN`, else the macOS
@@ -111,3 +113,70 @@ pnpm --filter mobile ota:publish production --rollout-percentage 20
 **One machine publishes**: the fingerprint is computed where you publish and must match the build's, so publish
 from the Mac that builds the store binaries, from a clean checkout with `pnpm install` done. Roll back from the OTA
 panel or by publishing again from the good tag.
+
+## Store builds
+
+Built on hulk (the Mac that also publishes OTA), never EAS: `scripts/release.mjs` (deploy-kit `mobile-release`).
+
+```bash
+pnpm --filter mobile release:ios staging                 # archive, sign, upload to App Store Connect (TestFlight)
+pnpm --filter mobile release:ios production --no-upload  # IPA in apps/mobile/build/ only
+pnpm --filter mobile release:android staging             # signed APK + AAB in apps/mobile/build/
+pnpm --filter mobile distribute firebase build/<file>.apk  # Firebase App Distribution
+pnpm --filter mobile distribute play build/<file>.aab      # Google Play, draft release on the internal track
+```
+
+- **Version numbers are manual.** Raise `ios.buildNumber` / `android.versionCode` in `app.json` (in a PR) above the
+  last one sent before every store build; a used number is refused. `version` is the store version.
+- **What it checks.** OTA config present, credentials outside the repo, one release at a time; `expo prebuild
+--clean` with the profile env (`EXPO_NO_DOTENV=1`); Metro cache cleared; the bundle inside the IPA/APK/AAB points
+  at the profile's API URL, or nothing is sent.
+- **Runtime record.** After a build it writes the build's runtime version (fingerprint) to
+  `~/.local/state/offline-time-tracking/store-build-<profile>-<platform>.json` on hulk. The OTA workflow only
+  publishes to a runtime some store build has.
+- **Signing.** iOS: automatic signing for team `S873WHF2TZ` through the team's App Store Connect API key (the same
+  key Piki and Fullgym use on hulk; no Apple ID in Xcode). Android: the upload keystore, injected through Gradle
+  properties; the generated `build.gradle` is untouched.
+
+Credentials, all on hulk under `~/.config/offline-time-tracking/` (chmod 600, `RELEASE_CREDENTIALS_DIR` overrides)
+or in its login Keychain; none in the repo or in GitHub secrets:
+
+| What                      | Where                                                                         | Status      |
+| ------------------------- | ----------------------------------------------------------------------------- | ----------- |
+| App Store Connect API key | `release.env`: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH` | set         |
+| OTA publishing token      | Keychain `offline-time-tracking-ota-token`                                    | set         |
+| Firebase config files     | `google-services.json`, `GoogleService-Info.plist`                            | set         |
+| Android upload keystore   | `android/upload.jks` + Keychain `offline-time-tracking-android-keystore`      | **missing** |
+| App Distribution          | `firebase-service-account.json` + `FIREBASE_TESTER_GROUPS` in `release.env`   | **missing** |
+| Google Play               | `play-service-account.json`                                                   | **missing** |
+
+## Continuous delivery
+
+Two workflows run on the self-hosted runner `hulk-ott-mobile` (labels `ott`, `hulk`, `mobile`; setup and security
+in `deploy/hulk-runner/README.md`). Neither ever runs for a pull request.
+
+| Workflow                                          | Trigger              | What it does                                                             |
+| ------------------------------------------------- | -------------------- | ------------------------------------------------------------------------ |
+| `Mobile OTA` (`mobile-ota.yml`)                   | every push to `main` | publishes an OTA update to `production` (`MOBILE_OTA_CHANNEL` overrides) |
+|                                                   | manual               | dry run only (export + checks, nothing is uploaded)                      |
+| `Mobile store build` (`mobile-store.yml`)         | manual only          | iOS → TestFlight; Android → App Distribution / Play when enabled         |
+| `Mobile runner check` (`mobile-runner-check.yml`) | manual only          | runner, tools and credentials present (no values), optional OTA dry run  |
+
+**OTA on push to main** (`scripts/ota-gate.mjs`). Skipped, with the reason in the run summary, when the push:
+
+1. changed `apps/mobile/package.json` (dependencies may have changed native code: run a store build);
+2. changed nothing the app bundles (only the API, the admin, docs...);
+3. has a native fingerprint that no store build recorded on hulk has (native change since the last store build, or
+   no store build yet);
+4. is already published, or older than the last publish on that channel.
+
+Repository variables (Settings → Secrets and variables → Actions → Variables; not secrets):
+
+| Variable                  | Default      | Effect                                                                                                   |
+| ------------------------- | ------------ | -------------------------------------------------------------------------------------------------------- |
+| `MOBILE_OTA_CHANNEL`      | `production` | channel a push to main publishes to (`staging` or `production`); production publishes with `--from-main` |
+| `MOBILE_ANDROID_BUILD`    | off          | `true`: the store build workflow also builds Android                                                     |
+| `MOBILE_APP_DISTRIBUTION` | off          | `true`: sends the APK to Firebase App Distribution                                                       |
+| `MOBILE_PLAY_UPLOAD`      | off          | `true`: sends the AAB to Google Play as a draft (internal track)                                         |
+
+Environments `mobile-ota` and `mobile-store` only accept deployments from `main`.

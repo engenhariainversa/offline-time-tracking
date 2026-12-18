@@ -1,0 +1,5 @@
+# Workflow files the OTT mobile runner on hulk may run (GITHUB_WORKFLOW_REF, exact match). install.sh copies this
+# next to the installed job-started.sh and sets the same list on the org runner group. Keep both in step.
+engenhariainversa/offline-time-tracking/.github/workflows/mobile-ota.yml@refs/heads/main
+engenhariainversa/offline-time-tracking/.github/workflows/mobile-store.yml@refs/heads/main
+engenhariainversa/offline-time-tracking/.github/workflows/mobile-runner-check.yml@refs/heads/main
