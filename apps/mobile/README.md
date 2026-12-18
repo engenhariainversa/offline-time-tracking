@@ -111,3 +111,39 @@ pnpm --filter mobile ota:publish production --rollout-percentage 20
 **One machine publishes**: the fingerprint is computed where you publish and must match the build's, so publish
 from the Mac that builds the store binaries, from a clean checkout with `pnpm install` done. Roll back from the OTA
 panel or by publishing again from the good tag.
+
+## Store builds
+
+Built on hulk (the Mac that also publishes OTA), never EAS: `scripts/release.mjs` (deploy-kit `mobile-release`).
+
+```bash
+pnpm --filter mobile release:ios staging                 # archive, sign, upload to App Store Connect (TestFlight)
+pnpm --filter mobile release:ios production --no-upload  # IPA in apps/mobile/build/ only
+pnpm --filter mobile release:android staging             # signed APK + AAB in apps/mobile/build/
+pnpm --filter mobile distribute firebase build/<file>.apk  # Firebase App Distribution
+pnpm --filter mobile distribute play build/<file>.aab      # Google Play, draft release on the internal track
+```
+
+- **Version numbers are manual.** Raise `ios.buildNumber` / `android.versionCode` in `app.json` (in a PR) above the
+  last one sent before every store build; a used number is refused. `version` is the store version.
+- **What it checks.** OTA config present, credentials outside the repo, one release at a time; `expo prebuild
+--clean` with the profile env (`EXPO_NO_DOTENV=1`); Metro cache cleared; the bundle inside the IPA/APK/AAB points
+  at the profile's API URL, or nothing is sent.
+- **Runtime record.** After a build it writes the build's runtime version (fingerprint) to
+  `~/.local/state/offline-time-tracking/store-build-<profile>-<platform>.json` on hulk. The OTA workflow only
+  publishes to a runtime some store build has.
+- **Signing.** iOS: automatic signing for team `S873WHF2TZ` through the team's App Store Connect API key (the same
+  key Piki and Fullgym use on hulk; no Apple ID in Xcode). Android: the upload keystore, injected through Gradle
+  properties; the generated `build.gradle` is untouched.
+
+Credentials, all on hulk under `~/.config/offline-time-tracking/` (chmod 600, `RELEASE_CREDENTIALS_DIR` overrides)
+or in its login Keychain; none in the repo or in GitHub secrets:
+
+| What                      | Where                                                                         | Status      |
+| ------------------------- | ----------------------------------------------------------------------------- | ----------- |
+| App Store Connect API key | `release.env`: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH` | set         |
+| OTA publishing token      | Keychain `offline-time-tracking-ota-token`                                    | set         |
+| Firebase config files     | `google-services.json`, `GoogleService-Info.plist`                            | set         |
+| Android upload keystore   | `android/upload.jks` + Keychain `offline-time-tracking-android-keystore`      | **missing** |
+| App Distribution          | `firebase-service-account.json` + `FIREBASE_TESTER_GROUPS` in `release.env`   | **missing** |
+| Google Play               | `play-service-account.json`                                                   | **missing** |

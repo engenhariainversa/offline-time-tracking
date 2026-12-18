@@ -13,6 +13,9 @@
     "doctor": "expo-doctor",
     "deps:check": "expo install --check",
     "ota:publish": "node scripts/ota-publish.mjs",
+    "release:ios": "node scripts/release.mjs ios",
+    "release:android": "node scripts/release.mjs android",
+    "distribute": "node scripts/distribute.mjs",
     "clean": "rm -rf .expo dist"
   },
   "dependencies": {
