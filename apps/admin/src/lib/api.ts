@@ -5,8 +5,11 @@ import {
   errorBody,
   loginResponse,
   meResponse,
+  setupResponse,
+  setupStatusResponse,
   supportPointListResponse,
   type LoginBody,
+  type SetupBody,
 } from '@repo/api-contract';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
@@ -29,7 +32,7 @@ export class ApiError extends Error {
 async function request<S extends z.ZodTypeAny>(
   path: string,
   schema: S,
-  init: { method?: string; body?: unknown; token?: string | null } = {},
+  init: { method?: string; body?: unknown; token?: string | null; headers?: Record<string, string> } = {},
 ): Promise<z.infer<S>> {
   let res: Response;
   try {
@@ -39,6 +42,7 @@ async function request<S extends z.ZodTypeAny>(
         Accept: 'application/json',
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...init.headers,
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       cache: 'no-store',
@@ -71,6 +75,14 @@ async function authed<S extends z.ZodTypeAny>(path: string, schema: S): Promise<
 
 export const api = {
   login: (body: LoginBody) => request('/auth/login', loginResponse, { method: 'POST', body }),
+  setupStatus: () => request('/setup/status', setupStatusResponse),
+  /** `clientIp`: the browser's IP as nginx saw it, for the API's rate limit and setup record. */
+  setup: (body: SetupBody, clientIp: string | null) =>
+    request('/setup', setupResponse, {
+      method: 'POST',
+      body,
+      headers: clientIp ? { 'X-Forwarded-For': clientIp } : {},
+    }),
   // cache(): layout and page share one request per render.
   me: cache(() => authed('/auth/me', meResponse)),
   supportPoints: cache(() => authed('/support-points', supportPointListResponse)),

@@ -8,7 +8,8 @@
     "start": "next start --port 4051",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
-    "clean": "rm -rf .next"
+    "clean": "rm -rf .next",
+    "test": "vitest run"
   },
   "dependencies": {
     "@repo/api-contract": "workspace:*",
@@ -27,6 +28,7 @@
     "@types/react-dom": "~19.2.1",
     "eslint": "^9.36.0",
     "tailwindcss": "^4.1.13",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
   }
 }
