@@ -1,0 +1,112 @@
+name: Mobile store build
+
+# Store builds, by hand only (workflow_dispatch from main), on the runner on hulk with
+# apps/mobile/scripts/release.mjs: local `expo prebuild` + xcodebuild / Gradle, never EAS.
+# - iOS: archive, sign and upload to App Store Connect (TestFlight) with the team's App Store Connect API key in
+#   ~/.config/offline-time-tracking/release.env on hulk.
+# - Android: signed APK + AAB, then Firebase App Distribution (APK) and Google Play (AAB, as a draft on the internal
+#   track). Off until the credentials exist on hulk: the repository variables MOBILE_ANDROID_BUILD,
+#   MOBILE_APP_DISTRIBUTION and MOBILE_PLAY_UPLOAD turn each part on ("true"). README.md, "Store builds".
+#
+# Raise ios.buildNumber / android.versionCode in apps/mobile/app.json (in a PR) before each build: they do not go up
+# on their own and a used number is refused by the stores. The binaries stay in apps/mobile/build/ on hulk and are
+# NOT uploaded as workflow artifacts (anyone can download the artifacts of a public repository).
+#
+# Security (public repository): workflow_dispatch only. The runner only takes jobs from this file on main (org
+# runner group "ott-mobile") and refuses any other event, ref or workflow before the first step
+# (deploy/hulk-runner/job-started.sh). Credentials stay on hulk; nothing comes from GitHub secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform
+        type: choice
+        options: [ios, android, both]
+        default: ios
+      profile:
+        description: Build profile (API URL and OTA channel baked into the binary)
+        type: choice
+        options: [staging, production]
+        default: staging
+      upload:
+        description: Send the build (iOS to TestFlight; Android to the enabled destinations)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PROFILE: ${{ inputs.profile }}
+  UPLOAD: ${{ inputs.upload }}
+  HUSKY: '0'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  ios:
+    name: iOS ${{ inputs.profile }}${{ inputs.upload && ' → TestFlight' || '' }}
+    if: github.repository == 'engenhariainversa/offline-time-tracking' && github.ref == 'refs/heads/main' && inputs.platform != 'android'
+    runs-on: [self-hosted, macOS, ott, hulk, mobile]
+    environment: mobile-store
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          node --version && pnpm --version && xcodebuild -version
+          pnpm install --frozen-lockfile
+
+      - name: Build${{ inputs.upload && ' and upload' || '' }}
+        run: |
+          if [ "$UPLOAD" = true ]; then
+            pnpm --filter mobile release:ios "$PROFILE"
+          else
+            pnpm --filter mobile release:ios "$PROFILE" --no-upload
+          fi
+
+  android:
+    name: Android ${{ inputs.profile }}
+    # After iOS (when both): one build at a time on hulk (shared Metro cache, the whole machine).
+    needs: ios
+    if: >-
+      always() && github.repository == 'engenhariainversa/offline-time-tracking' && github.ref == 'refs/heads/main' &&
+      inputs.platform != 'ios' && vars.MOBILE_ANDROID_BUILD == 'true' && needs.ios.result != 'failure' &&
+      needs.ios.result != 'cancelled'
+    runs-on: [self-hosted, macOS, ott, hulk, mobile]
+    environment: mobile-store
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          node --version && pnpm --version && java -version 2>&1 | head -1
+          pnpm install --frozen-lockfile
+
+      - name: Build APK + AAB
+        id: build
+        run: |
+          pnpm --filter mobile release:android "$PROFILE"
+          # The names release.mjs gives them: <slug>-<version>-<versionCode>-<profile>.{apk,aab}
+          base=$(node -p "const { expo: e } = require('./apps/mobile/app.json'); \`\${e.slug}-\${e.version}-\${e.android.versionCode}\`")
+          echo "apk=apps/mobile/build/$base-$PROFILE.apk" >> "$GITHUB_OUTPUT"
+          echo "aab=apps/mobile/build/$base-$PROFILE.aab" >> "$GITHUB_OUTPUT"
+
+      - name: Firebase App Distribution
+        if: inputs.upload && vars.MOBILE_APP_DISTRIBUTION == 'true'
+        env:
+          APK: ${{ steps.build.outputs.apk }}
+        run: pnpm --filter mobile distribute firebase "$GITHUB_WORKSPACE/$APK"
+
+      - name: Google Play (draft on the internal track)
+        if: inputs.upload && vars.MOBILE_PLAY_UPLOAD == 'true'
+        env:
+          AAB: ${{ steps.build.outputs.aab }}
+        run: pnpm --filter mobile distribute play "$GITHUB_WORKSPACE/$AAB" --track internal

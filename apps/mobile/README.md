@@ -147,3 +147,34 @@ or in its login Keychain; none in the repo or in GitHub secrets:
 | Android upload keystore   | `android/upload.jks` + Keychain `offline-time-tracking-android-keystore`      | **missing** |
 | App Distribution          | `firebase-service-account.json` + `FIREBASE_TESTER_GROUPS` in `release.env`   | **missing** |
 | Google Play               | `play-service-account.json`                                                   | **missing** |
+
+## Continuous delivery
+
+Two workflows run on the self-hosted runner `hulk-ott-mobile` (labels `ott`, `hulk`, `mobile`; setup and security
+in `deploy/hulk-runner/README.md`). Neither ever runs for a pull request.
+
+| Workflow                                          | Trigger              | What it does                                                            |
+| ------------------------------------------------- | -------------------- | ----------------------------------------------------------------------- |
+| `Mobile OTA` (`mobile-ota.yml`)                   | every push to `main` | publishes an OTA update to the channel in `MOBILE_OTA_CHANNEL`          |
+|                                                   | manual               | dry run only (export + checks, nothing is uploaded)                     |
+| `Mobile store build` (`mobile-store.yml`)         | manual only          | iOS → TestFlight; Android → App Distribution / Play when enabled        |
+| `Mobile runner check` (`mobile-runner-check.yml`) | manual only          | runner, tools and credentials present (no values), optional OTA dry run |
+
+**OTA on push to main** (`scripts/ota-gate.mjs`). Skipped, with the reason in the run summary, when the push:
+
+1. changed `apps/mobile/package.json` (dependencies may have changed native code: run a store build);
+2. changed nothing the app bundles (only the API, the admin, docs...);
+3. has a native fingerprint that no store build recorded on hulk has (native change since the last store build, or
+   no store build yet);
+4. is already published, or older than the last publish on that channel.
+
+Repository variables (Settings → Secrets and variables → Actions → Variables; not secrets):
+
+| Variable                  | Default   | Effect                                                                                                         |
+| ------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
+| `MOBILE_OTA_CHANNEL`      | `staging` | channel a push to main publishes to (`staging` or `production`; production still needs a `vX.Y.Z` tag on HEAD) |
+| `MOBILE_ANDROID_BUILD`    | off       | `true`: the store build workflow also builds Android                                                           |
+| `MOBILE_APP_DISTRIBUTION` | off       | `true`: sends the APK to Firebase App Distribution                                                             |
+| `MOBILE_PLAY_UPLOAD`      | off       | `true`: sends the AAB to Google Play as a draft (internal track)                                               |
+
+Environments `mobile-ota` and `mobile-store` only accept deployments from `main`.

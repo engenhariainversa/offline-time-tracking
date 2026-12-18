@@ -1,0 +1,73 @@
+name: Mobile runner check
+
+# Harmless check of the OTT runner on hulk, by hand: the runner is online and passes its job guard, the tools are
+# there and the credentials the mobile workflows need are present and readable. It never prints a value, never
+# publishes and never uploads. Optionally runs an OTA dry run (export + checks, nothing is uploaded).
+on:
+  workflow_dispatch:
+    inputs:
+      ota_dry_run:
+        description: Also run an OTA dry run (staging, nothing is uploaded)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Runner check
+    if: github.repository == 'engenhariainversa/offline-time-tracking' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ott, hulk, mobile]
+    timeout-minutes: 30
+    env:
+      HUSKY: '0'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Runner and tools
+        run: |
+          echo "runner: $RUNNER_NAME ($(sw_vers -productVersion), $(uname -m))"
+          echo "node $(node --version), pnpm $(pnpm --version), $(xcodebuild -version | head -1), pod $(pod --version)"
+          echo "java: $(java -version 2>&1 | head -1)"
+          echo "ANDROID_HOME: ${ANDROID_HOME:-not set}"
+
+      - name: Credentials (presence only, no values)
+        run: |
+          dir="$HOME/.config/offline-time-tracking"
+          # report <label> <command...>: runs the command silently and says ok/missing; values are never printed.
+          report() {
+            label=$1; shift
+            if "$@" > /dev/null 2>&1; then echo "  ok       $label"; else echo "  missing  $label"; fi
+          }
+          has_key() { grep -q "^$1=." "$dir/release.env"; }
+          key_path=$(sed -n "s/^ASC_KEY_PATH=['\"]\{0,1\}\([^'\"]*\).*/\1/p" "$dir/release.env" 2> /dev/null)
+          echo "OTA:"
+          report "OTA token (Keychain offline-time-tracking-ota-token, readable here)" \
+            security find-generic-password -s offline-time-tracking-ota-token -w
+          echo "iOS:"
+          for key in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH; do report "release.env $key" has_key "$key"; done
+          report "App Store Connect key file" test -r "${key_path:-/nonexistent}"
+          report "GoogleService-Info.plist" test -r "$dir/GoogleService-Info.plist"
+          echo "Android:"
+          report "google-services.json" test -r "$dir/google-services.json"
+          report "upload keystore (android/upload.jks)" test -r "$dir/android/upload.jks"
+          report "keystore password (Keychain offline-time-tracking-android-keystore)" \
+            security find-generic-password -s offline-time-tracking-android-keystore
+          report "firebase-service-account.json (App Distribution)" test -r "$dir/firebase-service-account.json"
+          report "release.env FIREBASE_TESTER_GROUPS" has_key FIREBASE_TESTER_GROUPS
+          report "play-service-account.json (Google Play)" test -r "$dir/play-service-account.json"
+
+      - name: Install dependencies
+        if: inputs.ota_dry_run
+        run: pnpm install --frozen-lockfile
+
+      - name: OTA dry run (nothing is uploaded)
+        if: inputs.ota_dry_run
+        run: |
+          node apps/mobile/scripts/ota-gate.mjs runtime staging
+          pnpm --filter mobile ota:publish staging --dry-run
