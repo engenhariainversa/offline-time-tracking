@@ -1,0 +1,3 @@
+# actionlint: labels of the self-hosted production runner on jarvis (deploy.yml only).
+self-hosted-runner:
+  labels: [ott, jarvis, prod]
