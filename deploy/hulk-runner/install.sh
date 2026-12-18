@@ -37,18 +37,30 @@ repo_id=$(gh api "repos/$ORG/$REPO" --jq .id)
 workflows=()
 while IFS= read -r line; do
   case "$line" in '' | \#*) continue ;; esac
-  workflows+=("$line")
+  # GitHub refuses a group workflow that does not exist at its ref (e.g. before the PR that adds it is merged).
+  file="${line#*/*/}" file="${file%@*}" branch="${line##*@refs/heads/}"
+  if gh api "repos/$ORG/$REPO/contents/$file?ref=$branch" --silent 2> /dev/null; then
+    workflows+=("$line")
+  else
+    echo "warning: $file is not on $branch yet; run this script again once it is"
+  fi
 done < "${GROUP_ALLOW_FILE:-$HERE/allowed-workflows}"
+group_id=$(gh api "orgs/$ORG/actions/runner-groups" --paginate --jq ".runner_groups[] | select(.name == \"$GROUP\") | .id")
+if [ ${#workflows[@]} -eq 0 ] && [ -z "$group_id" ]; then
+  echo "none of the allowed workflows is on main yet: merge the mobile CD pull request first" >&2
+  exit 1
+fi
 group_body() {
   jq -n --arg name "$GROUP" --argjson repo "$repo_id" '$ARGS.positional as $w | {
     name: $name, visibility: "selected", selected_repository_ids: [$repo],
     allows_public_repositories: true, restricted_to_workflows: true, selected_workflows: $w }' \
     --args "${workflows[@]}"
 }
-group_id=$(gh api "orgs/$ORG/actions/runner-groups" --paginate --jq ".runner_groups[] | select(.name == \"$GROUP\") | .id")
 if [ -z "$group_id" ]; then
   group_id=$(group_body | gh api -X POST "orgs/$ORG/actions/runner-groups" --input - --jq .id)
   echo "created runner group $GROUP ($group_id)"
+elif [ ${#workflows[@]} -eq 0 ]; then
+  echo "warning: runner group $GROUP left as it is (its workflows are not on main yet)"
 else
   group_body | jq 'del(.selected_repository_ids)' | gh api -X PATCH "orgs/$ORG/actions/runner-groups/$group_id" --input - > /dev/null
   gh api -X PUT "orgs/$ORG/actions/runner-groups/$group_id/repositories" -F "selected_repository_ids[]=$repo_id" > /dev/null

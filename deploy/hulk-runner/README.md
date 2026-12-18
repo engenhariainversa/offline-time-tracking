@@ -21,9 +21,16 @@ admin deploy runners are elsewhere (jarvis) and are not touched here.
 bash deploy/hulk-runner/install.sh
 ```
 
-Idempotent. Run it again after changing `job-started.sh` or `allowed-workflows`, and **once after a new workflow
-file reaches `main`**: GitHub refuses a group workflow that does not exist yet at its ref. Needs `gh` with
-`admin:org`. Status: `cd ~/actions-runner-ott-mobile && ./svc.sh status`; logs in `_diag/`.
+Idempotent and without sudo. Run it again after changing `job-started.sh` or `allowed-workflows`, and **once after
+a new workflow file reaches `main`**: GitHub refuses a group workflow that does not exist yet at its ref, so before
+that the script leaves the group as it is and says so. Needs `gh` with `admin:org` on the org.
+
+From any folder on hulk, with the version on `main`:
+
+````bash
+tmp=$(mktemp -d) && gh repo clone engenhariainversa/offline-time-tracking "$tmp" -- --quiet --depth 1 \
+  && bash "$tmp/deploy/hulk-runner/install.sh"; rm -rf "$tmp"
+``` Status: `cd ~/actions-runner-ott-mobile && ./svc.sh status`; logs in `_diag/`.
 
 ## Security (the repository is public)
 
@@ -48,4 +55,4 @@ kept on hulk (artifacts of a public repository are downloadable by anyone), envi
 ```bash
 cd ~/actions-runner-ott-mobile && ./svc.sh stop && ./svc.sh uninstall
 ./config.sh remove --token "$(gh api -X POST orgs/engenhariainversa/actions/runners/remove-token --jq .token)"
-```
+````
