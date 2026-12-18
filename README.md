@@ -121,25 +121,34 @@ admin, health checks on every service, `${VAR:?}` for required secrets); `docker
 jarvis overlay (fixed names `ott-prod-*`, external `proxy` network, no host ports).
 
 ```bash
-# on the server, with the .env OUTSIDE the checkout
-C="docker compose --env-file /srv/ott/.env -f docker-compose.yml -f docker-compose.prod.yml"
+# on the server, with the .env OUTSIDE the checkout (jarvis: /mnt/hd2tb/ott-prod/.env, chmod 600)
+export GIT_SHA=$(git rev-parse --short HEAD)       # image tag and version shown by /health
+C="docker compose --env-file /mnt/hd2tb/ott-prod/.env -f docker-compose.yml -f docker-compose.prod.yml"
 $C build
 $C up -d --wait db
 $C run --rm --no-deps api node dist/db/migrate.js      # every deploy, before recreating services
 $C run --rm --no-deps api node dist/db/seed.js         # first deploy only
 $C up -d --wait
+PROXY_DIR=/mnt/hd2tb/proxy bash deploy/install-vhost.sh deploy/nginx/ott.conf   # only reloads if changed
 ```
 
-### Deploy to jarvis (not done yet)
+Postgres data lives in the named volume `ott-prod_pgdata`.
 
-Planned hosts: `ott-api.soupedrogoiano.dev` → `ott-prod-api:4050`, `ott-admin.soupedrogoiano.dev` →
-`ott-prod-admin:4051`, through the Cloudflare Tunnel on jarvis. Remaining steps:
+### Deploy on jarvis (live since 2026-12-18)
 
-1. Clone on jarvis and create `/srv/ott/.env` with generated `POSTGRES_PASSWORD`, `JWT_SECRET`, the
-   `DATABASE_URL` pointing at `db`, and the seed admin.
-2. Make sure the external `proxy` network exists and the proxy/tunnel routes the two hostnames to the
-   containers above (deploy-kit skills `docker-nginx-cloudflare-proxy`, `cloudflare-tunnel-hostnames`).
-3. Build, migrate, seed, `up -d --wait`; check `https://ott-api.soupedrogoiano.dev/health`.
-4. Optional: continuous deploy with a self-hosted runner (skill `github-selfhosted-deploy`), database backups.
-5. Mobile release builds with `EXPO_PUBLIC_API_URL=https://ott-api.soupedrogoiano.dev` (skill `mobile-release`).
-   The API route used by the phone must stay outside Cloudflare Access.
+| Host                                   | Container             | Cloudflare Access                         |
+| -------------------------------------- | --------------------- | ----------------------------------------- |
+| `https://ott-api.soupedrogoiano.dev`   | `ott-prod-api:4050`   | **none** (the phone calls it; keep it so) |
+| `https://ott-admin.soupedrogoiano.dev` | `ott-prod-admin:4051` | none (app login only)                     |
+
+Path: Cloudflare (TLS) → tunnel `jarvis` (remote ingress, both hosts → `http://proxy-nginx:80`) →
+`proxy-nginx` → containers on the external `proxy` network. The nginx vhost is versioned in
+`deploy/nginx/ott.conf` and installed with `deploy/install-vhost.sh` (`cmp` → `nginx -t` → reload, restores the
+previous file if the test fails). DNS: proxied CNAMEs to the tunnel in the `soupedrogoiano.dev` zone.
+
+Check: `curl https://ott-api.soupedrogoiano.dev/health` → `{"status":"ok","version":"<sha>"}`.
+
+Not done yet:
+
+1. Continuous deploy with a self-hosted runner (skill `github-selfhosted-deploy`) and database backups.
+2. Mobile release builds with `EXPO_PUBLIC_API_URL=https://ott-api.soupedrogoiano.dev` (skill `mobile-release`).

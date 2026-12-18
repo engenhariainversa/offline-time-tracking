@@ -33,7 +33,7 @@ RUN pnpm --filter @repo/api-contract build
 # ============================================================
 # API (NestJS, port 4050)
 # Migrations do NOT run on boot. The deploy runs them in a one-off container before recreating
-# the services:  docker compose run --rm --no-deps api node apps/api/dist/db/migrate.js
+# the services:  docker compose run --rm --no-deps api node dist/db/migrate.js
 # ============================================================
 FROM source AS api-build
 RUN pnpm --filter api build \

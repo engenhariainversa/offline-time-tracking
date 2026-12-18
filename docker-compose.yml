@@ -1,7 +1,7 @@
 # PRODUCTION stack (api + admin + Postgres). Requires the variables listed in .env.example
 # ("Production"): ${VAR:?} makes compose refuse to start without them.
 # On jarvis an overlay removes host ports and joins the proxy network:
-#   docker compose --env-file /srv/ott/.env -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
+#   docker compose --env-file /mnt/hd2tb/ott-prod/.env -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
 # Migrations and seed are one-off steps of the deploy (see README, "Deploy"), never part of boot.
 services:
   db:
@@ -40,6 +40,7 @@ services:
       # Only read by the seed step (first deploy).
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Administrator}
     depends_on:
       db:
         condition: service_healthy
