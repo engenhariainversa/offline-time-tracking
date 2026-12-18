@@ -155,12 +155,12 @@ or in its login Keychain; none in the repo or in GitHub secrets:
 Two workflows run on the self-hosted runner `hulk-ott-mobile` (labels `ott`, `hulk`, `mobile`; setup and security
 in `deploy/hulk-runner/README.md`). Neither ever runs for a pull request.
 
-| Workflow                                          | Trigger              | What it does                                                            |
-| ------------------------------------------------- | -------------------- | ----------------------------------------------------------------------- |
-| `Mobile OTA` (`mobile-ota.yml`)                   | every push to `main` | publishes an OTA update to the channel in `MOBILE_OTA_CHANNEL`          |
-|                                                   | manual               | dry run only (export + checks, nothing is uploaded)                     |
-| `Mobile store build` (`mobile-store.yml`)         | manual only          | iOS → TestFlight; Android → App Distribution / Play when enabled        |
-| `Mobile runner check` (`mobile-runner-check.yml`) | manual only          | runner, tools and credentials present (no values), optional OTA dry run |
+| Workflow                                          | Trigger              | What it does                                                             |
+| ------------------------------------------------- | -------------------- | ------------------------------------------------------------------------ |
+| `Mobile OTA` (`mobile-ota.yml`)                   | every push to `main` | publishes an OTA update to `production` (`MOBILE_OTA_CHANNEL` overrides) |
+|                                                   | manual               | dry run only (export + checks, nothing is uploaded)                      |
+| `Mobile store build` (`mobile-store.yml`)         | manual only          | iOS → TestFlight; Android → App Distribution / Play when enabled         |
+| `Mobile runner check` (`mobile-runner-check.yml`) | manual only          | runner, tools and credentials present (no values), optional OTA dry run  |
 
 **OTA on push to main** (`scripts/ota-gate.mjs`). Skipped, with the reason in the run summary, when the push:
 
@@ -172,11 +172,11 @@ in `deploy/hulk-runner/README.md`). Neither ever runs for a pull request.
 
 Repository variables (Settings → Secrets and variables → Actions → Variables; not secrets):
 
-| Variable                  | Default   | Effect                                                                                                         |
-| ------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
-| `MOBILE_OTA_CHANNEL`      | `staging` | channel a push to main publishes to (`staging` or `production`; production still needs a `vX.Y.Z` tag on HEAD) |
-| `MOBILE_ANDROID_BUILD`    | off       | `true`: the store build workflow also builds Android                                                           |
-| `MOBILE_APP_DISTRIBUTION` | off       | `true`: sends the APK to Firebase App Distribution                                                             |
-| `MOBILE_PLAY_UPLOAD`      | off       | `true`: sends the AAB to Google Play as a draft (internal track)                                               |
+| Variable                  | Default      | Effect                                                                                                   |
+| ------------------------- | ------------ | -------------------------------------------------------------------------------------------------------- |
+| `MOBILE_OTA_CHANNEL`      | `production` | channel a push to main publishes to (`staging` or `production`); production publishes with `--from-main` |
+| `MOBILE_ANDROID_BUILD`    | off          | `true`: the store build workflow also builds Android                                                     |
+| `MOBILE_APP_DISTRIBUTION` | off          | `true`: sends the APK to Firebase App Distribution                                                       |
+| `MOBILE_PLAY_UPLOAD`      | off          | `true`: sends the AAB to Google Play as a draft (internal track)                                         |
 
 Environments `mobile-ota` and `mobile-store` only accept deployments from `main`.

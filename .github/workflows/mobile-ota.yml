@@ -10,8 +10,8 @@ name: Mobile OTA
 # - is already published, or older than the last publish on the channel.
 # Rules and why: docs/decisions/2026-12-18-mobile-cd.md and apps/mobile/scripts/ota-gate.mjs.
 #
-# Channel: the repository variable MOBILE_OTA_CHANNEL (staging | production), staging when unset. A production
-# publish still needs HEAD tagged vX.Y.Z (ota-publish.mjs refuses otherwise).
+# Channel: production (Pedro, 2026-12-18), or the repository variable MOBILE_OTA_CHANNEL (staging | production) when
+# set. A production publish uses --from-main: ota-publish.mjs checks that HEAD is still the tip of origin/main.
 # Manual run (workflow_dispatch): always a DRY RUN (export + checks, nothing is uploaded).
 #
 # Security (public repository): no pull_request / pull_request_target trigger, ever. The runner only takes jobs from
@@ -27,13 +27,13 @@ permissions:
 
 jobs:
   ota:
-    name: OTA to ${{ vars.MOBILE_OTA_CHANNEL || 'staging' }}${{ github.event_name == 'workflow_dispatch' && ' (dry run)' || '' }}
+    name: OTA to ${{ vars.MOBILE_OTA_CHANNEL || 'production' }}${{ github.event_name == 'workflow_dispatch' && ' (dry run)' || '' }}
     if: github.repository == 'engenhariainversa/offline-time-tracking' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, macOS, ott, hulk, mobile]
     environment: mobile-ota
     timeout-minutes: 30
     env:
-      CHANNEL: ${{ vars.MOBILE_OTA_CHANNEL || 'staging' }}
+      CHANNEL: ${{ vars.MOBILE_OTA_CHANNEL || 'production' }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
       BEFORE: ${{ github.event.before }}
       HUSKY: '0'
@@ -72,12 +72,12 @@ jobs:
 
       - name: Dry run
         if: env.DRY_RUN == 'true'
-        run: pnpm --filter mobile ota:publish "$CHANNEL" --dry-run
+        run: pnpm --filter mobile ota:publish "$CHANNEL" --from-main --dry-run
 
       - name: Publish
         if: env.DRY_RUN != 'true' && steps.changes.outputs.publish == 'true' && steps.runtime.outputs.publish == 'true'
         run: |
-          pnpm --filter mobile ota:publish "$CHANNEL" -m "$(git log -1 --format='%s (%h)')"
+          pnpm --filter mobile ota:publish "$CHANNEL" --from-main -m "$(git log -1 --format='%s (%h)')"
           node apps/mobile/scripts/ota-gate.mjs record "$CHANNEL"
 
       - name: Summary

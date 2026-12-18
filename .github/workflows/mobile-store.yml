@@ -24,10 +24,10 @@ on:
         options: [ios, android, both]
         default: ios
       profile:
-        description: Build profile (API URL and OTA channel baked into the binary)
+        description: Build profile (API URL and OTA channel baked into the binary; merges publish OTA to production)
         type: choice
-        options: [staging, production]
-        default: staging
+        options: [production, staging]
+        default: production
       upload:
         description: Send the build (iOS to TestFlight; Android to the enabled destinations)
         type: boolean
