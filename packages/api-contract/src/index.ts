@@ -17,6 +17,16 @@ export const ERROR_CODES = {
   UNAUTHORIZED: 'UNAUTHORIZED',
   DEVICE_REVOKED: 'DEVICE_REVOKED',
   NOT_FOUND: 'NOT_FOUND',
+  /** POST /setup: the first-admin token does not match (401). */
+  SETUP_TOKEN_INVALID: 'SETUP_TOKEN_INVALID',
+  /** POST /setup: the email is not in STAFF_BOOTSTRAP_EMAILS (403). */
+  SETUP_EMAIL_NOT_ALLOWED: 'SETUP_EMAIL_NOT_ALLOWED',
+  /** POST /setup: an admin already exists; setup is closed for good, even with the right token (410). */
+  SETUP_CLOSED: 'SETUP_CLOSED',
+  /** The password is too short, too long or too common (400). */
+  WEAK_PASSWORD: 'WEAK_PASSWORD',
+  /** Too many attempts; try again later (429). */
+  RATE_LIMITED: 'RATE_LIMITED',
   INTERNAL: 'INTERNAL',
 } as const;
 
@@ -81,6 +91,53 @@ export type LoginResponse = z.infer<typeof loginResponse>;
 /** GET /auth/me */
 export const meResponse = z.object({ admin, company });
 export type MeResponse = z.infer<typeof meResponse>;
+
+// ── First admin (/setup) ────────────────────────────────────────────────────
+
+/** Minimum admin password length (deploy-kit: 12, common passwords refused by the API). */
+export const ADMIN_PASSWORD_MIN_LENGTH = 12;
+/** bcrypt ignores everything after 72 bytes, so longer passwords are refused instead of silently cut. */
+export const ADMIN_PASSWORD_MAX_BYTES = 72;
+
+/** UTF-8 length without TextEncoder/Buffer (the contract compiles with the plain es2022 lib). */
+export function utf8Length(value: string): number {
+  let bytes = 0;
+  for (const ch of value) {
+    const cp = ch.codePointAt(0)!;
+    bytes += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+export const adminPassword = z
+  .string()
+  .min(ADMIN_PASSWORD_MIN_LENGTH, `Use at least ${ADMIN_PASSWORD_MIN_LENGTH} characters.`)
+  .refine((p) => utf8Length(p) <= ADMIN_PASSWORD_MAX_BYTES, {
+    message: `Use at most ${ADMIN_PASSWORD_MAX_BYTES} bytes.`,
+  });
+
+/**
+ * GET /setup/status (public, no-store). `required` is true only while no admin exists and setup was never
+ * completed. `needsCompany` tells the form whether it must ask for the company name (no company yet).
+ */
+export const setupStatusResponse = z.object({ required: z.boolean(), needsCompany: z.boolean() });
+export type SetupStatusResponse = z.infer<typeof setupStatusResponse>;
+
+/**
+ * POST /setup (public, protected by the single-use SETUP_TOKEN): creates the first admin and closes setup.
+ * `companyName` is required only when no company exists yet; otherwise the admin joins the existing one.
+ */
+export const setupBody = z.object({
+  token: z.string().min(1).max(256),
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().toLowerCase().max(254).email(),
+  password: adminPassword,
+  companyName: z.string().trim().min(1).max(120).optional(),
+});
+export type SetupBody = z.infer<typeof setupBody>;
+
+export const setupResponse = z.object({ email: z.string().email() });
+export type SetupResponse = z.infer<typeof setupResponse>;
 
 // ── Company data (admin token) ──────────────────────────────────────────────
 
