@@ -8,6 +8,7 @@ import { DatabaseModule } from './database/database.module';
 import { DevicesModule } from './devices/devices.module';
 import { EmployeesModule } from './employees/employees.module';
 import { HealthController } from './health/health.controller';
+import { SetupModule } from './setup/setup.module';
 import { SupportPointsModule } from './support-points/support-points.module';
 
 @Module({
@@ -19,6 +20,7 @@ import { SupportPointsModule } from './support-points/support-points.module';
     SupportPointsModule,
     EmployeesModule,
     DevicesModule,
+    SetupModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],

@@ -92,6 +92,8 @@ All bodies are JSON and match `@repo/api-contract`. Errors are `{ "code": "...",
 | `GET /devices`                   | admin  | assigned devices                                                               |
 | `POST /devices`                  | admin  | assign this phone to a support point → `{ device, supportPoint, deviceToken }` |
 | `GET /device/employees`          | device | the employees of the device's support point                                    |
+| `GET /setup/status`              | –      | `{ required, needsCompany }`: first-admin setup pending?                       |
+| `POST /setup`                    | token  | create the first admin (`SETUP_TOKEN`); `410 SETUP_CLOSED` once one exists     |
 
 Device tokens do not expire; reassigning a device invalidates its previous token (`401 DEVICE_REVOKED`).
 
