@@ -28,8 +28,9 @@ Everything in English: code, comments, docs, commit messages, UI strings.
 - Errors leave the API as `{ code, error }` (`ApiException` + `HttpExceptionFilter`).
 - **Mobile is MVVM per feature:** `src/features/<feature>/{model,viewmodel,view}`, thin routes in `app/`.
   Views never call the API; models/viewmodels/services never import `react-native` or `expo-router` (the Jest
-  `logic` project fails if they do). State only in zustand; persistence only in MMKV (`persist`); secrets only
-  in the vault (SecureStore). Styling only with NativeWind classes and `app-*` tokens.
+  `logic` project fails if they do). State only in zustand; persistence in MMKV (`persist`), except the time-entry queue and sync
+  batches, which live in expo-sqlite (`src/services/database`, `docs/decisions/2026-12-18-stage-2-time-entries.md`);
+  secrets only in the vault (SecureStore). Styling only with NativeWind classes and `app-*` tokens.
 - The mobile app is **offline-first**: what the screens show comes from MMKV; network calls only refresh it.
 
 ## Local development
