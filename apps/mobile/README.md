@@ -104,7 +104,8 @@ pnpm --filter mobile ota:publish production --rollout-percentage 20
    `EXPO_NO_DOTENV=1`, so a local `.env` never ends up in an update; rebuilds the workspace packages the app
    imports; clears Metro's cache (it keeps `EXPO_PUBLIC_*` values already inlined).
 5. Prints the iOS and Android runtime versions, then runs `eoas publish` (pinned in devDependencies) to the
-   branch of the channel, both platforms. `--dry-run` instead runs the same `expo export` into `dist/` and checks
+   branch of the channel, both platforms. `--dry-run` also looks the token up (and says where it found it, never
+   the value), then instead runs the same `expo export` into `dist/` and checks
    that both bundles point at the profile's API URL.
 
 **One machine publishes**: the fingerprint is computed where you publish and must match the build's, so publish

@@ -91,23 +91,27 @@ const { otaMissing } = require(join(root, 'app.config.js'));
 const missing = otaMissing(expo, root);
 if (missing.length) die(`OTA config is missing: ${missing.join('; ')}`);
 
-// Token: environment → Keychain → file outside the repo. Not needed for a dry run.
-if (!dryRun) {
-  if (!process.env.EOO_TOKEN && process.platform === 'darwin') {
-    const r = spawnSync('security', ['find-generic-password', '-s', `${expo.slug}-ota-token`, '-w'], {
-      encoding: 'utf8',
-    });
-    if (r.status === 0 && r.stdout.trim()) process.env.EOO_TOKEN = r.stdout.trim();
-  }
-  const credDir = resolve(process.env.RELEASE_CREDENTIALS_DIR || join(homedir(), '.config', expo.slug));
-  const tokenFile = join(credDir, 'ota-token');
-  if (!process.env.EOO_TOKEN && existsSync(tokenFile)) {
-    process.env.EOO_TOKEN = readFileSync(tokenFile, 'utf8').trim();
-  }
-  if (!process.env.EOO_TOKEN) {
-    die(`no publishing token: set EOO_TOKEN, the Keychain item "${expo.slug}-ota-token" or ${tokenFile}`);
+// Token: environment → Keychain → file outside the repo. A dry run looks it up too (and says where it came from,
+// never the value) but does not need it.
+const keychainItem = `${expo.slug}-ota-token`;
+const tokenFile = join(
+  resolve(process.env.RELEASE_CREDENTIALS_DIR || join(homedir(), '.config', expo.slug)),
+  'ota-token',
+);
+let tokenSource = process.env.EOO_TOKEN ? 'EOO_TOKEN' : undefined;
+if (!tokenSource && process.platform === 'darwin') {
+  const r = spawnSync('security', ['find-generic-password', '-s', keychainItem, '-w'], { encoding: 'utf8' });
+  if (r.status === 0 && r.stdout.trim()) {
+    process.env.EOO_TOKEN = r.stdout.trim();
+    tokenSource = `Keychain item "${keychainItem}"`;
   }
 }
+if (!tokenSource && existsSync(tokenFile)) {
+  process.env.EOO_TOKEN = readFileSync(tokenFile, 'utf8').trim();
+  if (process.env.EOO_TOKEN) tokenSource = tokenFile;
+}
+if (tokenSource) console.log(`==> publishing token: found (${tokenSource})`);
+else refuse(`no publishing token: set EOO_TOKEN, the Keychain item "${keychainItem}" or ${tokenFile}`);
 
 const runEnv = { ...process.env, ...env, EXPO_NO_DOTENV: '1', NODE_ENV: 'production' };
 function run(cmd, args) {
